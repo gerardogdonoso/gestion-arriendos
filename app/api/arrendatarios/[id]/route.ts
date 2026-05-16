@@ -1,0 +1,192 @@
+// API: GET /api/arrendatarios/[id] — detalle completo
+// API: PUT /api/arrendatarios/[id] — editar / dar de baja
+// BRD: PR-008, PR-004, RN-008, RN-010, CE-005 | SPEC §4.4 §4.5
+
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
+import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function GET(_req: Request, { params }: Params) {
+  try {
+    const { id } = await params;
+    const arrendatarioId = Number(id);
+
+    const arrendatario = await prisma.arrendatario.findUnique({
+      where: { id: arrendatarioId },
+      include: {
+        pagos: { orderBy: [{ anio: "desc" }, { mes: "desc" }, { fechaAbono: "desc" }] },
+        prorrogas: { orderBy: { createdAt: "desc" } },
+      },
+    });
+
+    if (!arrendatario) {
+      return NextResponse.json({ error: "Arrendatario no encontrado" }, { status: 404 });
+    }
+
+    const hoy = new Date();
+    const mesActual = hoy.getMonth() + 1;
+    const anioActual = hoy.getFullYear();
+
+    // Prórroga activa del mes actual
+    const prorrogaActiva =
+      arrendatario.prorrogas.find(
+        (p) =>
+          p.tipo === "permanente" ||
+          (p.tipo === "temporal" && p.mes === mesActual && p.anio === anioActual)
+      ) ?? null;
+
+    // Fecha de pago vigente este mes
+    const fechaPagoVigHoy = obtenerFechaPagoVigente(
+      arrendatario.fechaPagoVig,
+      prorrogaActiva
+        ? {
+            tipo: prorrogaActiva.tipo as "temporal" | "permanente",
+            nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
+            mes: prorrogaActiva.mes ?? undefined,
+            anio: prorrogaActiva.anio ?? undefined,
+          }
+        : null,
+      mesActual,
+      anioActual
+    );
+
+    // Agrupar pagos por mes/año
+    const pagosPorMesMap = new Map<
+      string,
+      { mes: number; anio: number; abonos: typeof arrendatario.pagos; totalAbonado: number }
+    >();
+
+    for (const pago of arrendatario.pagos) {
+      const key = `${pago.anio}-${pago.mes}`;
+      if (!pagosPorMesMap.has(key)) {
+        pagosPorMesMap.set(key, { mes: pago.mes, anio: pago.anio, abonos: [], totalAbonado: 0 });
+      }
+      const entry = pagosPorMesMap.get(key)!;
+      entry.abonos.push(pago);
+      entry.totalAbonado += pago.monto;
+    }
+
+    const pagosPorMes = Array.from(pagosPorMesMap.values()).map((entry) => ({
+      mes: entry.mes,
+      anio: entry.anio,
+      abonos: entry.abonos.map((p) => ({
+        id: p.id,
+        monto: p.monto,
+        fechaAbono: p.fechaAbono.toISOString(),
+      })),
+      totalAbonado: entry.totalAbonado,
+      estadoPago: calcularEstadoPago(
+        arrendatario.monto,
+        entry.totalAbonado,
+        fechaPagoVigHoy,
+        hoy,
+        entry.mes,
+        entry.anio
+      ),
+    }));
+
+    // Abonado del mes actual
+    const abonadoMesActual =
+      pagosPorMesMap.get(`${anioActual}-${mesActual}`)?.totalAbonado ?? 0;
+
+    const estadoPagoMesActual = calcularEstadoPago(
+      arrendatario.monto,
+      abonadoMesActual,
+      fechaPagoVigHoy,
+      hoy,
+      mesActual,
+      anioActual
+    );
+
+    const diasRestantes = calcularDiasRestantes(fechaPagoVigHoy, hoy);
+
+    // Deuda de penalización pendiente
+    const deudaPendiente = arrendatario.prorrogas.find(
+      (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
+    );
+
+    return NextResponse.json({
+      data: {
+        id: arrendatario.id,
+        nombre: arrendatario.nombre,
+        telefono: arrendatario.telefono,
+        habitacion: arrendatario.habitacion,
+        fechaEntrada: arrendatario.fechaEntrada.toISOString(),
+        fechaPagoOrig: arrendatario.fechaPagoOrig,
+        fechaPagoVig: arrendatario.fechaPagoVig,
+        fechaPagoVigHoy,
+        monto: arrendatario.monto,
+        estado: arrendatario.estado,
+        estadoPagoMesActual,
+        diasRestantes,
+        pagosPorMes,
+        prorrogaActiva: prorrogaActiva
+          ? {
+              id: prorrogaActiva.id,
+              tipo: prorrogaActiva.tipo,
+              nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
+              mes: prorrogaActiva.mes,
+              anio: prorrogaActiva.anio,
+            }
+          : null,
+        deudaPenalizacion: deudaPendiente
+          ? { monto: deudaPendiente.deudaPenalizacion, pagada: false }
+          : null,
+      },
+    });
+  } catch (error) {
+    console.error("[GET /api/arrendatarios/[id]]", error);
+    return NextResponse.json({ error: "Error al obtener arrendatario" }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request, { params }: Params) {
+  try {
+    const { id } = await params;
+    const arrendatarioId = Number(id);
+    const body = await request.json();
+    const { nombre, telefono, habitacion, monto, estado } = body;
+
+    const actual = await prisma.arrendatario.findUnique({
+      where: { id: arrendatarioId },
+    });
+    if (!actual) {
+      return NextResponse.json({ error: "Arrendatario no encontrado" }, { status: 404 });
+    }
+
+    // RN-010: si cambia habitación, verificar que esté libre
+    if (habitacion && habitacion !== actual.habitacion) {
+      const ocupadas = await prisma.arrendatario.findMany({
+        where: { estado: "activo", id: { not: arrendatarioId } },
+        select: { habitacion: true },
+      });
+      const validacion = validarHabitacionDisponible(
+        habitacion,
+        ocupadas.map((a) => a.habitacion)
+      );
+      if (!validacion.valido) {
+        return NextResponse.json({ error: validacion.error }, { status: 409 });
+      }
+    }
+
+    const actualizado = await prisma.arrendatario.update({
+      where: { id: arrendatarioId },
+      data: {
+        ...(nombre && { nombre: nombre.trim() }),
+        ...(telefono && { telefono: telefono.trim() }),
+        ...(habitacion && { habitacion: Number(habitacion) }),
+        ...(monto && { monto: Number(monto) }),
+        ...(estado === "baja" && { estado: "baja" }),
+      },
+    });
+
+    return NextResponse.json({ data: { id: actualizado.id } });
+  } catch (error) {
+    console.error("[PUT /api/arrendatarios/[id]]", error);
+    return NextResponse.json({ error: "Error al actualizar arrendatario" }, { status: 500 });
+  }
+}
