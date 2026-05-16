@@ -1,0 +1,72 @@
+// Prisma Schema — App de Gestión de Arriendos v1.0
+// Fuente de verdad: docs/BRD.md §6 (Datos DA-001 a DA-016)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// DA-001 a DA-007
+model Arrendatario {
+  id             Int      @id @default(autoincrement())
+  nombre         String                          // DA-001
+  telefono       String                          // DA-002
+  habitacion     Int                             // DA-003
+  fechaEntrada   DateTime                        // DA-004 — INMUTABLE (RN-002)
+  fechaPagoOrig  Int                             // día del mes original (RN-002)
+  fechaPagoVig   Int                             // día del mes vigente (puede cambiar)
+  monto          Float                           // DA-006
+  estado         String   @default("activo")     // DA-007: "activo" | "baja"
+
+  pagos          Pago[]
+  prorrogas      Prorroga[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([habitacion])
+  @@index([estado])
+}
+
+// DA-008 a DA-010
+model Pago {
+  id             Int      @id @default(autoincrement())
+  arrendatarioId Int
+  mes            Int                             // mes al que corresponde (1-12)
+  anio           Int                             // año al que corresponde
+  monto          Float                           // DA-009: monto de este abono
+  fechaAbono     DateTime                        // DA-008: fecha del abono
+  // DA-010: estado calculado en runtime (verde/amarillo/rojo)
+  // no se persiste — se deriva comparando sum(abonos) vs monto vigente
+
+  arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id])
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt             // RN-013: pagos solo editables, no eliminables
+
+  @@index([arrendatarioId])
+  @@index([mes, anio])
+}
+
+// DA-011 a DA-013
+model Prorroga {
+  id             Int      @id @default(autoincrement())
+  arrendatarioId Int
+  tipo           String                          // DA-011: "temporal" | "permanente"
+  nuevaFechaPago Int                             // DA-012: nuevo día del mes
+  mes            Int?                            // solo para prórrogas temporales
+  anio           Int?                            // solo para prórrogas temporales
+  deudaPenalizacion Float? @default(0)           // DA-013: RN-004 (solo si es permanente)
+  penalizacionPagada Boolean @default(false)
+
+  arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id])
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([arrendatarioId])
+}
