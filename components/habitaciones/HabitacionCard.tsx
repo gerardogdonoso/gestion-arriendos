@@ -1,0 +1,96 @@
+"use client";
+
+// Tarjeta individual de habitación con semáforo
+// BRD: CE-001, DA-010 | SPEC §3.2
+
+import { useRouter } from "next/navigation";
+import type { EstadoPago } from "@/types";
+
+type HabitacionVista = {
+  numero: number;
+  estado: "libre" | "activo";
+  arrendatario?: {
+    id: number;
+    nombre: string;
+    estadoPago: EstadoPago;
+    diasRestantes: number;
+  };
+};
+
+type Props = {
+  habitacion: HabitacionVista;
+};
+
+const BG_COLOR: Record<EstadoPago | "libre", string> = {
+  pagado:  "bg-green-100 border-green-400 hover:bg-green-200",
+  parcial: "bg-yellow-100 border-yellow-400 hover:bg-yellow-200",
+  impago:  "bg-red-100 border-red-400 hover:bg-red-200",
+  vencido: "bg-red-200 border-red-600 hover:bg-red-300",
+  libre:   "bg-gray-100 border-gray-300 hover:bg-gray-200",
+};
+
+const BADGE_COLOR: Record<EstadoPago | "libre", string> = {
+  pagado:  "bg-green-500",
+  parcial: "bg-yellow-500",
+  impago:  "bg-red-500",
+  vencido: "bg-red-700",
+  libre:   "bg-gray-400",
+};
+
+function formatDias(dias: number): string {
+  if (dias > 0)  return `${dias}d`;
+  if (dias === 0) return "hoy";
+  return `${Math.abs(dias)}d venc.`;
+}
+
+export default function HabitacionCard({ habitacion }: Props) {
+  const router = useRouter();
+  const { numero, estado, arrendatario } = habitacion;
+  const estadoKey = arrendatario?.estadoPago ?? "libre";
+
+  function handleClick() {
+    if (estado === "activo" && arrendatario) {
+      router.push(`/arrendatarios/${arrendatario.id}`);
+    } else {
+      router.push(`/arrendatarios/nuevo?habitacion=${numero}`);
+    }
+  }
+
+  return (
+    <button
+      onClick={handleClick}
+      className={`
+        relative w-full h-24 rounded-xl border-2 p-2.5
+        flex flex-col justify-between
+        transition-colors cursor-pointer text-left
+        ${BG_COLOR[estadoKey]}
+      `}
+    >
+      {/* Número de habitación */}
+      <span className="text-2xl font-bold text-gray-800 leading-none">
+        {numero}
+      </span>
+
+      {estado === "activo" && arrendatario ? (
+        <>
+          {/* Nombre truncado */}
+          <span className="text-xs font-medium text-gray-700 truncate w-full leading-tight">
+            {arrendatario.nombre.split(" ")[0]}
+          </span>
+
+          {/* Badge días + semáforo */}
+          <div className="flex items-center justify-between w-full">
+            <span className="text-xs text-gray-500">
+              {formatDias(arrendatario.diasRestantes)}
+            </span>
+            <span
+              className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
+            />
+          </div>
+        </>
+      ) : (
+        <span className="text-xs text-gray-400 italic">Libre</span>
+      )}
+    </button>
+  );
+}
