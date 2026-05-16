@@ -1,16 +1,101 @@
-// API: arrendatarios
-// GET: lista todos los arrendatarios activos
-// POST: crea nuevo arrendatario (PR-001)
+// API: GET /api/arrendatarios — lista arrendatarios
+// API: POST /api/arrendatarios — crea nuevo arrendatario
+// BRD: PR-001, RN-001, CB-007 | SPEC §4.2 §4.3
 
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 
-export async function GET() {
-  // TODO: implementar con Prisma
-  return NextResponse.json({ arrendatarios: [] });
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const estado = searchParams.get("estado") ?? "activo";
+
+    const where =
+      estado === "all" ? {} : { estado: estado === "baja" ? "baja" : "activo" };
+
+    const arrendatarios = await prisma.arrendatario.findMany({
+      where,
+      orderBy: { fechaPagoVig: "asc" },
+      select: {
+        id: true,
+        nombre: true,
+        telefono: true,
+        habitacion: true,
+        fechaPagoVig: true,
+        monto: true,
+        estado: true,
+      },
+    });
+
+    return NextResponse.json({ data: arrendatarios });
+  } catch (error) {
+    console.error("[GET /api/arrendatarios]", error);
+    return NextResponse.json(
+      { error: "Error al obtener arrendatarios" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {
-  // TODO: implementar con Prisma
-  // Validar: RN-001 (habitación disponible), CB-007
-  return NextResponse.json({ message: "POST arrendatarios — pendiente" });
+  try {
+    const body = await request.json();
+    const { nombre, telefono, habitacion, fechaEntrada, fechaPagoOrig, monto } =
+      body;
+
+    // Validaciones básicas
+    if (!nombre || !telefono || !habitacion || !fechaEntrada || !fechaPagoOrig || !monto) {
+      return NextResponse.json(
+        { error: "Todos los campos son requeridos" },
+        { status: 400 }
+      );
+    }
+    if (fechaPagoOrig < 1 || fechaPagoOrig > 28) {
+      return NextResponse.json(
+        { error: "El día de pago debe estar entre 1 y 28" },
+        { status: 400 }
+      );
+    }
+    if (monto <= 0) {
+      return NextResponse.json(
+        { error: "El monto debe ser mayor a 0" },
+        { status: 400 }
+      );
+    }
+
+    // RN-001 / CB-007: verificar habitación disponible
+    const ocupadas = await prisma.arrendatario.findMany({
+      where: { estado: "activo" },
+      select: { habitacion: true },
+    });
+    const numerosOcupados = ocupadas.map((a) => a.habitacion);
+    const validacion = validarHabitacionDisponible(habitacion, numerosOcupados);
+
+    if (!validacion.valido) {
+      return NextResponse.json({ error: validacion.error }, { status: 409 });
+    }
+
+    // Crear arrendatario — fechaPagoVig = fechaPagoOrig al inicio
+    const nuevo = await prisma.arrendatario.create({
+      data: {
+        nombre: nombre.trim(),
+        telefono: telefono.trim(),
+        habitacion: Number(habitacion),
+        fechaEntrada: new Date(fechaEntrada),
+        fechaPagoOrig: Number(fechaPagoOrig),
+        fechaPagoVig: Number(fechaPagoOrig),
+        monto: Number(monto),
+        estado: "activo",
+      },
+    });
+
+    return NextResponse.json({ data: { id: nuevo.id } }, { status: 201 });
+  } catch (error) {
+    console.error("[POST /api/arrendatarios]", error);
+    return NextResponse.json(
+      { error: "Error al crear arrendatario" },
+      { status: 500 }
+    );
+  }
 }
