@@ -150,10 +150,37 @@ export async function PUT(request: Request, { params }: Params) {
     const { id } = await params;
     const arrendatarioId = Number(id);
     const body = await request.json();
-    const { nombre, tipoIdentificacion, identificacion, direccion, telefono, piso, habitacion, monto, estado } = body;
+    const {
+      nombre,
+      tipoIdentificacion,
+      identificacion,
+      direccion,
+      telefono,
+      nombreEmergencia,
+      telefonoEmergencia,
+      piso,
+      habitacion,
+      monto,
+      estado,
+    } = body;
 
     if (tipoIdentificacion === "rut" && identificacion && !validarRut(identificacion)) {
       return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
+    }
+    // Si se actualiza a RUT, identificación + dirección son obligatorias
+    if (tipoIdentificacion === "rut") {
+      if (identificacion !== undefined && !identificacion) {
+        return NextResponse.json(
+          { error: "El RUT es obligatorio para arrendatarios chilenos" },
+          { status: 400 }
+        );
+      }
+      if (direccion !== undefined && !direccion) {
+        return NextResponse.json(
+          { error: "La dirección es obligatoria para arrendatarios con RUT chileno" },
+          { status: 400 }
+        );
+      }
     }
 
     const actual = await prisma.arrendatario.findUnique({
@@ -189,6 +216,12 @@ export async function PUT(request: Request, { params }: Params) {
         ...(identificacion !== undefined && { identificacion: identificacion?.trim() ?? null }),
         ...(direccion !== undefined && { direccion: direccion?.trim() ?? null }),
         ...(telefono && { telefono: telefono.trim() }),
+        ...(nombreEmergencia !== undefined && {
+          nombreEmergencia: nombreEmergencia?.trim() || null,
+        }),
+        ...(telefonoEmergencia !== undefined && {
+          telefonoEmergencia: telefonoEmergencia?.trim() || null,
+        }),
         ...(piso && { piso: Number(piso) }),
         ...(habitacion && { habitacion: Number(habitacion) }),
         ...(monto && { monto: Number(monto) }),

@@ -187,16 +187,17 @@ export default function ArrendatarioForm({
         </select>
       </div>
 
-      {/* Número de identificación */}
+      {/* Número de identificación — obligatorio solo para RUT chileno */}
       <div>
         <label htmlFor="identificacion" className={labelClass}>
-          {form.tipoIdentificacion === "rut" ? "RUT" : form.tipoIdentificacion === "pasaporte" ? "Número de pasaporte" : "Número de DNI"} *
+          {form.tipoIdentificacion === "rut" ? "RUT" : form.tipoIdentificacion === "pasaporte" ? "Número de pasaporte" : "Número de DNI"}
+          {form.tipoIdentificacion === "rut" ? " *" : <span className="text-gray-400 font-normal"> (opcional)</span>}
         </label>
         <input
           id="identificacion"
           name="identificacion"
           type="text"
-          required
+          required={form.tipoIdentificacion === "rut"}
           value={form.identificacion}
           onChange={handleChange}
           onBlur={handleIdentificacionBlur}

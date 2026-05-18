@@ -65,9 +65,16 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (!identificacion || !tipoIdentificacion) {
+    if (!tipoIdentificacion) {
       return NextResponse.json(
-        { error: "Identificación es requerida" },
+        { error: "Tipo de identificación es requerido" },
+        { status: 400 }
+      );
+    }
+    // Identificación obligatoria solo para RUT chileno
+    if (tipoIdentificacion === "rut" && !identificacion) {
+      return NextResponse.json(
+        { error: "El RUT es obligatorio para arrendatarios chilenos" },
         { status: 400 }
       );
     }
@@ -120,7 +127,7 @@ export async function POST(request: Request) {
         data: {
           nombre: nombre.trim(),
           tipoIdentificacion: tipoIdentificacion.trim(),
-          identificacion: identificacion.trim(),
+          identificacion: identificacion ? identificacion.trim() : null,
           direccion: direccion ? direccion.trim() : null,
           telefono: telefono.trim(),
           nombreEmergencia: nombreEmergencia ? String(nombreEmergencia).trim() : null,
