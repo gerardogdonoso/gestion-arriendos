@@ -16,7 +16,9 @@ type HabitacionVista = {
 };
 
 async function getHabitaciones(): Promise<HabitacionVista[]> {
-  const baseUrl = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const baseUrl = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000";
   const res = await fetch(`${baseUrl}/api/habitaciones`, {
     cache: "no-store", // siempre datos frescos
   });
