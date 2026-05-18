@@ -29,8 +29,8 @@ export default function BajaButton({ arrendatarioId, nombre }: Props) {
         body: JSON.stringify({ estado: "baja" }),
       });
       if (res.ok) {
-        router.push("/");
         router.refresh();
+        router.push("/");
       }
     } finally {
       setLoading(false);

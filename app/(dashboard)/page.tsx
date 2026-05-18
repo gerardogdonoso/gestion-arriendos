@@ -1,6 +1,8 @@
 // Vista general — grilla de habitaciones con semáforo
 // BRD: PR-007, CE-001 | SPEC §2.1
 
+export const dynamic = "force-dynamic";
+
 import { Suspense } from "react";
 import Link from "next/link";
 import HabitacionGrid from "@/components/habitaciones/HabitacionGrid";
