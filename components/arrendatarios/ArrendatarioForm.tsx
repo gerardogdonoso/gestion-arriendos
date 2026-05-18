@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { validarRut } from "@/lib/negocio/rut";
 
 type Props = {
   habitacionesLibres: number[];
@@ -21,6 +22,9 @@ export default function ArrendatarioForm({
 
   const [form, setForm] = useState({
     nombre: "",
+    tipoIdentificacion: "rut" as "rut" | "pasaporte" | "dni",
+    identificacion: "",
+    direccion: "",
     telefono: "",
     habitacion: habitacionPreseleccionada?.toString() ?? "",
     fechaEntrada: new Date().toISOString().split("T")[0],
@@ -29,6 +33,7 @@ export default function ArrendatarioForm({
     primerPagoEstado: "completo" as "completo" | "parcial",
     primerPagoMontoParcial: "",
   });
+  const [rutError, setRutError] = useState<string | null>(null);
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -40,13 +45,31 @@ export default function ArrendatarioForm({
     } else {
       setForm((prev) => ({ ...prev, [name]: value }));
     }
+    if (name === "identificacion" || name === "tipoIdentificacion") setRutError(null);
     setError(null);
+  }
+
+  function handleIdentificacionBlur() {
+    if (form.tipoIdentificacion === "rut" && form.identificacion) {
+      if (!validarRut(form.identificacion)) {
+        setRutError("RUT inválido. Verifica el dígito verificador.");
+      } else {
+        setRutError(null);
+      }
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    // Validar RUT si corresponde
+    if (form.tipoIdentificacion === "rut" && !validarRut(form.identificacion)) {
+      setError("RUT inválido. Verifica el dígito verificador.");
+      setLoading(false);
+      return;
+    }
 
     // Calcular primerPagoMonto según opción elegida
     let primerPagoMonto: number | null = null;
@@ -68,6 +91,9 @@ export default function ArrendatarioForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: form.nombre,
+          tipoIdentificacion: form.tipoIdentificacion,
+          identificacion: form.identificacion,
+          direccion: form.direccion,
           telefono: form.telefono,
           habitacion: Number(form.habitacion),
           fechaEntrada: form.fechaEntrada,
@@ -113,6 +139,62 @@ export default function ArrendatarioForm({
           value={form.nombre}
           onChange={handleChange}
           placeholder="Ej: Pedro Soto González"
+          className={inputClass}
+        />
+      </div>
+
+      {/* Tipo de identificación */}
+      <div>
+        <label htmlFor="tipoIdentificacion" className={labelClass}>
+          Tipo de documento *
+        </label>
+        <select
+          id="tipoIdentificacion"
+          name="tipoIdentificacion"
+          value={form.tipoIdentificacion}
+          onChange={handleChange}
+          className={inputClass}
+        >
+          <option value="rut">RUT chileno</option>
+          <option value="pasaporte">Pasaporte</option>
+          <option value="dni">DNI extranjero</option>
+        </select>
+      </div>
+
+      {/* Número de identificación */}
+      <div>
+        <label htmlFor="identificacion" className={labelClass}>
+          {form.tipoIdentificacion === "rut" ? "RUT" : form.tipoIdentificacion === "pasaporte" ? "Número de pasaporte" : "Número de DNI"} *
+        </label>
+        <input
+          id="identificacion"
+          name="identificacion"
+          type="text"
+          required
+          value={form.identificacion}
+          onChange={handleChange}
+          onBlur={handleIdentificacionBlur}
+          placeholder={form.tipoIdentificacion === "rut" ? "Ej: 12.345.678-9" : "Ej: A12345678"}
+          className={`${inputClass} ${rutError ? "border-red-400 focus:ring-red-400" : ""}`}
+        />
+        {rutError && (
+          <p className="text-xs text-red-600 mt-1">{rutError}</p>
+        )}
+      </div>
+
+      {/* Dirección */}
+      <div>
+        <label htmlFor="direccion" className={labelClass}>
+          Dirección *
+        </label>
+        <input
+          id="direccion"
+          name="direccion"
+          type="text"
+          required
+          value={form.direccion}
+          onChange={handleChange}
+          placeholder="Ej: Av. Providencia 1234, Depto 5B"
           className={inputClass}
         />
       </div>

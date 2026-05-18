@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
+import { validarRut } from "@/lib/negocio/rut";
 
 export async function GET(request: Request) {
   try {
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       nombre,
+      tipoIdentificacion,
+      identificacion,
+      direccion,
       telefono,
       habitacion,
       fechaEntrada,
@@ -57,6 +61,15 @@ export async function POST(request: Request) {
         { error: "Todos los campos son requeridos" },
         { status: 400 }
       );
+    }
+    if (!identificacion || !direccion || !tipoIdentificacion) {
+      return NextResponse.json(
+        { error: "Identificación y dirección son requeridos" },
+        { status: 400 }
+      );
+    }
+    if (tipoIdentificacion === "rut" && !validarRut(identificacion)) {
+      return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
     }
     const diaEntrada = new Date(fechaEntrada).getDate();
     if (fechaPagoOrig !== diaEntrada) {
@@ -97,6 +110,9 @@ export async function POST(request: Request) {
       const arrendatario = await tx.arrendatario.create({
         data: {
           nombre: nombre.trim(),
+          tipoIdentificacion: tipoIdentificacion.trim(),
+          identificacion: identificacion.trim(),
+          direccion: direccion.trim(),
           telefono: telefono.trim(),
           habitacion: Number(habitacion),
           fechaEntrada: fechaEntradaDate,

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
+import { validarRut } from "@/lib/negocio/rut";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -149,7 +150,11 @@ export async function PUT(request: Request, { params }: Params) {
     const { id } = await params;
     const arrendatarioId = Number(id);
     const body = await request.json();
-    const { nombre, telefono, habitacion, monto, estado } = body;
+    const { nombre, tipoIdentificacion, identificacion, direccion, telefono, habitacion, monto, estado } = body;
+
+    if (tipoIdentificacion === "rut" && identificacion && !validarRut(identificacion)) {
+      return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
+    }
 
     const actual = await prisma.arrendatario.findUnique({
       where: { id: arrendatarioId },
@@ -177,6 +182,9 @@ export async function PUT(request: Request, { params }: Params) {
       where: { id: arrendatarioId },
       data: {
         ...(nombre && { nombre: nombre.trim() }),
+        ...(tipoIdentificacion && { tipoIdentificacion: tipoIdentificacion.trim() }),
+        ...(identificacion !== undefined && { identificacion: identificacion?.trim() ?? null }),
+        ...(direccion !== undefined && { direccion: direccion?.trim() ?? null }),
         ...(telefono && { telefono: telefono.trim() }),
         ...(habitacion && { habitacion: Number(habitacion) }),
         ...(monto && { monto: Number(monto) }),

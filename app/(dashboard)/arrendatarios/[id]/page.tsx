@@ -140,6 +140,19 @@ export default async function ArrendatarioDetallePage({
               <p className="font-medium">${arrendatario.monto.toLocaleString("es-CL")}</p>
             </div>
             <div>
+              <p className="text-gray-500">
+                {arrendatario.tipoIdentificacion === "rut" ? "RUT"
+                  : arrendatario.tipoIdentificacion === "pasaporte" ? "Pasaporte"
+                  : arrendatario.tipoIdentificacion === "dni" ? "DNI"
+                  : "Identificación"}
+              </p>
+              <p className="font-medium">{arrendatario.identificacion ?? "—"}</p>
+            </div>
+            <div className="col-span-2">
+              <p className="text-gray-500">Dirección</p>
+              <p className="font-medium">{arrendatario.direccion ?? "—"}</p>
+            </div>
+            <div>
               <p className="text-gray-500">Fecha entrada</p>
               <p className="font-medium text-xs">
                 {new Date(arrendatario.fechaEntrada).toLocaleDateString("es-CL")}
