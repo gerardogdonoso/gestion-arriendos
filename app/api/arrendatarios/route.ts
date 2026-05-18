@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     if (tipoIdentificacion === "rut" && !validarRut(identificacion)) {
       return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
     }
-    const diaEntrada = new Date(fechaEntrada).getDate();
+    const diaEntrada = new Date(fechaEntrada + "T12:00:00").getDate();
     if (fechaPagoOrig !== diaEntrada) {
       return NextResponse.json(
         { error: "El día de pago debe coincidir con el día de la fecha de entrada" },

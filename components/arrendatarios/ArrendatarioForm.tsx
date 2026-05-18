@@ -30,7 +30,7 @@ export default function ArrendatarioForm({
     fechaEntrada: new Date().toISOString().split("T")[0],
     fechaPagoOrig: new Date().getDate().toString(),
     monto: "",
-    primerPagoEstado: "completo" as "completo" | "parcial",
+    primerPagoEstado: "completo" as "completo" | "parcial" | "ninguno",
     primerPagoMontoParcial: "",
   });
   const [rutError, setRutError] = useState<string | null>(null);
@@ -296,6 +296,19 @@ export default function ArrendatarioForm({
 
       {/* Estado del primer mes */}
       <div className="border-t border-gray-200 pt-4">
+        {(() => {
+          const hoy = new Date();
+          const entrada = form.fechaEntrada ? new Date(form.fechaEntrada + "T12:00:00") : null;
+          const esHistorico = entrada
+            ? entrada.getFullYear() < hoy.getFullYear() ||
+              (entrada.getFullYear() === hoy.getFullYear() && entrada.getMonth() < hoy.getMonth())
+            : false;
+          return esHistorico ? (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-3 text-xs text-blue-800">
+              Registro histórico — los pagos anteriores se pueden agregar desde el detalle del arrendatario usando "Registrar abono".
+            </div>
+          ) : null;
+        })()}
         <label className={labelClass}>Estado del primer mes *</label>
         <p className="text-xs text-gray-500 mb-2">
           La práctica común es cobrar el mes al ingresar
@@ -343,6 +356,22 @@ export default function ArrendatarioForm({
                   />
                 </div>
               )}
+            </div>
+          </label>
+          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+            <input
+              type="radio"
+              name="primerPagoEstado"
+              value="ninguno"
+              checked={form.primerPagoEstado === "ninguno"}
+              onChange={handleChange}
+              className="mt-0.5"
+            />
+            <div className="flex-1">
+              <div className="font-medium text-sm">Sin pago inicial</div>
+              <div className="text-xs text-gray-500 mt-0.5">
+                No se registra ningún abono ahora — útil para arrendatarios históricos
+              </div>
             </div>
           </label>
         </div>
