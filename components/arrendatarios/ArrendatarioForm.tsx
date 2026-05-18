@@ -24,16 +24,22 @@ export default function ArrendatarioForm({
     telefono: "",
     habitacion: habitacionPreseleccionada?.toString() ?? "",
     fechaEntrada: new Date().toISOString().split("T")[0],
-    fechaPagoOrig: "",
+    fechaPagoOrig: new Date().getDate().toString(),
     monto: "",
-    primerPagoEstado: "completo" as "completo" | "parcial" | "pendiente",
+    primerPagoEstado: "completo" as "completo" | "parcial",
     primerPagoMontoParcial: "",
   });
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    if (name === "fechaEntrada" && value) {
+      const dia = new Date(value + "T12:00:00").getDate();
+      setForm((prev) => ({ ...prev, fechaEntrada: value, fechaPagoOrig: dia.toString() }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     setError(null);
   }
 
@@ -179,24 +185,13 @@ export default function ArrendatarioForm({
         </p>
       </div>
 
-      {/* Día de pago */}
+      {/* Día de pago — se deriva de la fecha de entrada */}
       <div>
-        <label htmlFor="fechaPagoOrig" className={labelClass}>
-          Día de pago del mes *
-        </label>
-        <input
-          id="fechaPagoOrig"
-          name="fechaPagoOrig"
-          type="number"
-          required
-          min={1}
-          max={28}
-          value={form.fechaPagoOrig}
-          onChange={handleChange}
-          placeholder="Ej: 5"
-          className={inputClass}
-        />
-        <p className="text-xs text-gray-500 mt-1">Entre 1 y 28</p>
+        <label className={labelClass}>Día de pago del mes</label>
+        <p className="text-sm font-medium text-gray-800 py-2">
+          Día {form.fechaEntrada ? new Date(form.fechaEntrada + "T12:00:00").getDate() : "—"}
+          <span className="text-xs text-gray-400 ml-2">(igual al día de entrada)</span>
+        </p>
       </div>
 
       {/* Monto */}
@@ -266,22 +261,6 @@ export default function ArrendatarioForm({
                   />
                 </div>
               )}
-            </div>
-          </label>
-          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
-            <input
-              type="radio"
-              name="primerPagoEstado"
-              value="pendiente"
-              checked={form.primerPagoEstado === "pendiente"}
-              onChange={handleChange}
-              className="mt-0.5"
-            />
-            <div className="flex-1">
-              <div className="font-medium text-sm">Pendiente de pago</div>
-              <div className="text-xs text-gray-500 mt-0.5">
-                Sin abono registrado. Aparecerá en rojo en la grilla.
-              </div>
             </div>
           </label>
         </div>

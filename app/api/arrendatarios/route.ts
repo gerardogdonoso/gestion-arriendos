@@ -58,9 +58,10 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (fechaPagoOrig < 1 || fechaPagoOrig > 28) {
+    const diaEntrada = new Date(fechaEntrada).getDate();
+    if (fechaPagoOrig !== diaEntrada) {
       return NextResponse.json(
-        { error: "El día de pago debe estar entre 1 y 28" },
+        { error: "El día de pago debe coincidir con el día de la fecha de entrada" },
         { status: 400 }
       );
     }

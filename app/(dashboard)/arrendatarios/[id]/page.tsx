@@ -161,10 +161,22 @@ export default async function ArrendatarioDetallePage({
             </div>
             <div>
               <p className="text-gray-500">
-                {diasRestantes >= 0 ? "Días restantes" : "Días vencido"}
+                {estadoMes === "pagado" && diasRestantes < 0
+                  ? "Estado"
+                  : diasRestantes >= 0
+                  ? "Días restantes"
+                  : "Días vencido"}
               </p>
-              <p className={`font-bold ${diasRestantes < 0 ? "text-red-600" : "text-gray-900"}`}>
-                {Math.abs(diasRestantes)} días
+              <p className={`font-bold ${
+                estadoMes === "pagado" && diasRestantes < 0
+                  ? "text-green-600"
+                  : diasRestantes < 0
+                  ? "text-red-600"
+                  : "text-gray-900"
+              }`}>
+                {estadoMes === "pagado" && diasRestantes < 0
+                  ? "Al día"
+                  : `${Math.abs(diasRestantes)} días`}
               </p>
             </div>
             <div>
