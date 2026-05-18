@@ -40,7 +40,7 @@ const BADGE_COLOR: Record<EstadoPago | "libre", string> = {
 function formatDias(dias: number): string {
   if (dias > 0)  return `${dias}d`;
   if (dias === 0) return "hoy";
-  return `${Math.abs(dias)}d venc.`;
+  return `-${Math.abs(dias)}d`;
 }
 
 export default function HabitacionCard({ habitacion }: Props) {
