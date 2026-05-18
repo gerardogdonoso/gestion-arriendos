@@ -161,7 +161,15 @@ export async function POST(request: Request) {
       let bfMonth = entryMonth + 1;
       if (bfMonth > 12) { bfMonth = 1; bfYear++; }
 
-      while (bfYear < currentYear || (bfYear === currentYear && bfMonth < currentMonth)) {
+      // Incluir el mes actual si su día de pago ya pasó (asumimos que ya
+      // pagó ese mes — caso de arrendatario antiguo "al día" hasta hoy).
+      const incluirMesActual = hoy.getDate() >= Number(fechaPagoOrig);
+
+      while (
+        bfYear < currentYear ||
+        (bfYear === currentYear && bfMonth < currentMonth) ||
+        (incluirMesActual && bfYear === currentYear && bfMonth === currentMonth)
+      ) {
         await tx.pago.create({
           data: {
             arrendatarioId: arrendatario.id,
