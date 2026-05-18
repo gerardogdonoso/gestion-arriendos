@@ -34,7 +34,8 @@ export function calcularEstadoPago(
     // Verificar si la fecha de pago ya venció
     const fechaVencimiento = new Date(anio, mes - 1, fechaPagoVig);
     if (hoy > fechaVencimiento) return "vencido";
-    return "impago";
+    // Antes del vencimiento sin pago → no hay deuda exigible aún → verde
+    return "pagado";
   }
 
   // Abono parcial

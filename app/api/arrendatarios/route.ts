@@ -137,6 +137,33 @@ export async function POST(request: Request) {
         });
       }
 
+      // Backfill automático: si fechaEntrada está en un mes anterior al actual,
+      // crear pagos completos para todos los meses intermedios (asume que el
+      // arrendatario antiguo estuvo pagando normalmente hasta hoy).
+      const hoy = new Date();
+      const entryYear = fechaEntradaDate.getFullYear();
+      const entryMonth = fechaEntradaDate.getMonth() + 1;
+      const currentYear = hoy.getFullYear();
+      const currentMonth = hoy.getMonth() + 1;
+
+      let bfYear = entryYear;
+      let bfMonth = entryMonth + 1;
+      if (bfMonth > 12) { bfMonth = 1; bfYear++; }
+
+      while (bfYear < currentYear || (bfYear === currentYear && bfMonth < currentMonth)) {
+        await tx.pago.create({
+          data: {
+            arrendatarioId: arrendatario.id,
+            mes: bfMonth,
+            anio: bfYear,
+            monto: arrendatario.monto,
+            fechaAbono: new Date(bfYear, bfMonth - 1, arrendatario.fechaPagoOrig),
+          },
+        });
+        bfMonth++;
+        if (bfMonth > 12) { bfMonth = 1; bfYear++; }
+      }
+
       return arrendatario;
     });
 
