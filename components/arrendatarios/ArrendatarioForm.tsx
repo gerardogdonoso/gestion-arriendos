@@ -35,7 +35,7 @@ export default function ArrendatarioForm({
     fechaEntrada: new Date().toISOString().split("T")[0],
     fechaPagoOrig: new Date().getDate().toString(),
     monto: "",
-    primerPagoEstado: "completo" as "completo" | "parcial" | "ninguno",
+    primerPagoEstado: "completo" as "completo" | "parcial",
     primerPagoMontoParcial: "",
   });
 
@@ -411,22 +411,6 @@ export default function ArrendatarioForm({
                   />
                 </div>
               )}
-            </div>
-          </label>
-          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
-            <input
-              type="radio"
-              name="primerPagoEstado"
-              value="ninguno"
-              checked={form.primerPagoEstado === "ninguno"}
-              onChange={handleChange}
-              className="mt-0.5"
-            />
-            <div className="flex-1">
-              <div className="font-medium text-sm">Sin pago inicial</div>
-              <div className="text-xs text-gray-500 mt-0.5">
-                No se registra ningún abono ahora — útil para arrendatarios históricos
-              </div>
             </div>
           </label>
         </div>

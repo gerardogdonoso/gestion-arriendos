@@ -146,19 +146,6 @@ export default async function ArrendatarioDetallePage({
               <p className="font-medium">${arrendatario.monto.toLocaleString("es-CL")}</p>
             </div>
             <div>
-              <p className="text-gray-500">
-                {arrendatario.tipoIdentificacion === "rut" ? "RUT"
-                  : arrendatario.tipoIdentificacion === "pasaporte" ? "Pasaporte"
-                  : arrendatario.tipoIdentificacion === "dni" ? "DNI"
-                  : "Identificación"}
-              </p>
-              <p className="font-medium">{arrendatario.identificacion ?? "—"}</p>
-            </div>
-            <div className="col-span-2">
-              <p className="text-gray-500">Dirección</p>
-              <p className="font-medium">{arrendatario.direccion ?? "—"}</p>
-            </div>
-            <div>
               <p className="text-gray-500">Fecha entrada</p>
               <p className="font-medium text-xs">
                 {new Date(arrendatario.fechaEntrada).toLocaleDateString("es-CL")}
@@ -203,6 +190,34 @@ export default async function ArrendatarioDetallePage({
               <p className="font-medium">
                 ${abonadoMes.toLocaleString("es-CL")} / ${arrendatario.monto.toLocaleString("es-CL")}
               </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Datos personales */}
+        <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
+          <h2 className="font-semibold text-gray-800">Datos personales</h2>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="col-span-2">
+              <p className="text-gray-500">Nombre</p>
+              <p className="font-medium">{arrendatario.nombre}</p>
+            </div>
+            <div>
+              <p className="text-gray-500">
+                {arrendatario.tipoIdentificacion === "rut" ? "RUT"
+                  : arrendatario.tipoIdentificacion === "pasaporte" ? "Pasaporte"
+                  : arrendatario.tipoIdentificacion === "dni" ? "DNI"
+                  : "Identificación"}
+              </p>
+              <p className="font-medium">{arrendatario.identificacion ?? "—"}</p>
+            </div>
+            <div>
+              <p className="text-gray-500">Teléfono</p>
+              <p className="font-medium">{arrendatario.telefono}</p>
+            </div>
+            <div className="col-span-2">
+              <p className="text-gray-500">Dirección</p>
+              <p className="font-medium">{arrendatario.direccion ?? "—"}</p>
             </div>
           </div>
         </div>
