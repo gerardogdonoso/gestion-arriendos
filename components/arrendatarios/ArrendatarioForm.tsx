@@ -238,22 +238,31 @@ export default function ArrendatarioForm({
       <div>
         <label className={labelClass}>Piso *</label>
         {preseleccionado ? (
-          <p className="text-sm font-medium text-gray-800 py-2">
-            Piso {form.piso}
-            <span className="text-xs text-gray-400 ml-2">(pre-seleccionado desde la grilla)</span>
-          </p>
+          <div className="mt-1 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm font-semibold text-blue-800">
+            Piso {form.piso} · Hab. {form.habitacion}
+            <span className="text-xs font-normal text-blue-500 ml-2">(pre-seleccionado desde la grilla)</span>
+          </div>
         ) : (
-          <div className="flex gap-3">
-            {["1", "2"].map((p) => (
-              <label key={p} className="flex items-center gap-2 cursor-pointer">
+          <div className="flex gap-2 mt-1">
+            {[{ value: "1", label: "Piso 1", sub: "Hab. 1–18" }, { value: "2", label: "Piso 2", sub: "Hab. 1–5" }].map((p) => (
+              <label
+                key={p.value}
+                className={`flex-1 flex flex-col items-center py-3 rounded-xl border-2 cursor-pointer transition-colors ${
+                  form.piso === p.value
+                    ? "border-blue-600 bg-blue-50 text-blue-800"
+                    : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
+                }`}
+              >
                 <input
                   type="radio"
                   name="piso"
-                  value={p}
-                  checked={form.piso === p}
+                  value={p.value}
+                  checked={form.piso === p.value}
                   onChange={handleChange}
+                  className="sr-only"
                 />
-                <span className="text-sm font-medium">Piso {p}</span>
+                <span className="text-base font-bold">{p.label}</span>
+                <span className="text-xs mt-0.5">{p.sub}</span>
               </label>
             ))}
           </div>
