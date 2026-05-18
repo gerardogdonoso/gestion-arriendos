@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
@@ -77,7 +77,8 @@ export default async function ArrendatarioDetallePage({
 
   const abonadoMes = pagosPorMesMap.get(`${anioActual}-${mesActual}`)?.total ?? 0;
   const estadoMes = calcularEstadoPago(arrendatario.monto, abonadoMes, fechaPagoVigHoy, hoy, mesActual, anioActual);
-  const diasRestantes = calcularDiasRestantes(fechaPagoVigHoy, hoy);
+  const mesActualPagado = abonadoMes >= arrendatario.monto;
+  const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado);
 
   const deudaPendiente = arrendatario.prorrogas.find(
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
@@ -167,22 +168,12 @@ export default async function ArrendatarioDetallePage({
             </div>
             <div>
               <p className="text-gray-500">
-                {estadoMes === "pagado" && diasRestantes < 0
-                  ? "Estado"
-                  : diasRestantes >= 0
-                  ? "Días restantes"
-                  : "Días vencido"}
+                {diasRestantes >= 0 ? "Días restantes" : "Días vencido"}
               </p>
               <p className={`font-bold ${
-                estadoMes === "pagado" && diasRestantes < 0
-                  ? "text-green-600"
-                  : diasRestantes < 0
-                  ? "text-red-600"
-                  : "text-gray-900"
+                diasRestantes < 0 ? "text-red-600" : "text-gray-900"
               }`}>
-                {estadoMes === "pagado" && diasRestantes < 0
-                  ? "Al día"
-                  : `${Math.abs(diasRestantes)} días`}
+                {`${Math.abs(diasRestantes)} días`}
               </p>
             </div>
             <div>

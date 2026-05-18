@@ -3,7 +3,7 @@
 
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
@@ -73,6 +73,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
       );
 
       const totalAbonado = arrendatario.pagos.reduce((sum, p) => sum + p.monto, 0);
+      const mesActualPagado = totalAbonado >= arrendatario.monto;
 
       return {
         piso,
@@ -89,7 +90,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             mesActual,
             anioActual
           ),
-          diasRestantes: calcularDiasRestantes(fechaPagoVig, hoy),
+          diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado),
         },
       };
     });

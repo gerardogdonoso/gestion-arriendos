@@ -43,7 +43,7 @@ export function calcularEstadoPago(
 }
 
 /**
- * Calcula los días restantes hasta la fecha de pago vigente.
+ * Calcula los días restantes hasta la fecha de pago vigente del mes actual.
  * Retorna número negativo si ya venció (días de atraso).
  */
 export function calcularDiasRestantes(
@@ -54,5 +54,33 @@ export function calcularDiasRestantes(
   const anioActual = hoy.getFullYear();
   const fechaPago = new Date(anioActual, mesActual - 1, fechaPagoVig);
   const diffMs = fechaPago.getTime() - hoy.getTime();
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Calcula los días hasta el próximo pago considerando si el mes actual ya
+ * está pagado:
+ *   - Si mesActualPagado = true → días hasta el día de pago del mes siguiente
+ *   - Si mesActualPagado = false → días hasta el día de pago del mes actual
+ *     (negativo si ya venció = días de atraso sin pagar)
+ */
+export function calcularDiasParaProximoPago(
+  fechaPagoVig: number,
+  hoy: Date,
+  mesActualPagado: boolean
+): number {
+  let anioObj = hoy.getFullYear();
+  let mesObj = hoy.getMonth() + 1;
+
+  if (mesActualPagado) {
+    mesObj++;
+    if (mesObj > 12) {
+      mesObj = 1;
+      anioObj++;
+    }
+  }
+
+  const fechaProxima = new Date(anioObj, mesObj - 1, fechaPagoVig);
+  const diffMs = fechaProxima.getTime() - hoy.getTime();
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }

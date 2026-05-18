@@ -38,10 +38,10 @@ const BADGE_COLOR: Record<EstadoPago | "libre", string> = {
   libre:   "bg-gray-400",
 };
 
-function formatDias(dias: number): string {
-  if (dias > 0)  return `${dias}d`;
-  if (dias === 0) return "hoy";
-  return `-${Math.abs(dias)}d`;
+function formatDias(dias: number): { texto: string; vencido: boolean } {
+  if (dias > 0)  return { texto: `${dias}d`,            vencido: false };
+  if (dias === 0) return { texto: "hoy",                vencido: false };
+  return          { texto: `${Math.abs(dias)}d venc`,   vencido: true  };
 }
 
 export default function HabitacionCard({ habitacion }: Props) {
@@ -80,14 +80,19 @@ export default function HabitacionCard({ habitacion }: Props) {
           </span>
 
           {/* Badge días + semáforo */}
-          <div className="flex items-center justify-between w-full">
-            <span className="text-xs text-gray-500">
-              {formatDias(arrendatario.diasRestantes)}
-            </span>
-            <span
-              className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
-            />
-          </div>
+          {(() => {
+            const { texto, vencido } = formatDias(arrendatario.diasRestantes);
+            return (
+              <div className="flex items-center justify-between w-full">
+                <span className={`text-xs font-medium ${vencido ? "text-red-600" : "text-gray-500"}`}>
+                  {texto}
+                </span>
+                <span
+                  className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
+                />
+              </div>
+            );
+          })()}
         </>
       ) : (
         <span className="text-xs text-gray-400 italic">Libre</span>
