@@ -48,6 +48,8 @@ export async function POST(request: Request) {
       identificacion,
       direccion,
       telefono,
+      nombreEmergencia,
+      telefonoEmergencia,
       piso,
       habitacion,
       fechaEntrada,
@@ -63,14 +65,21 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (!identificacion || !direccion || !tipoIdentificacion) {
+    if (!identificacion || !tipoIdentificacion) {
       return NextResponse.json(
-        { error: "Identificación y dirección son requeridos" },
+        { error: "Identificación es requerida" },
         { status: 400 }
       );
     }
     if (tipoIdentificacion === "rut" && !validarRut(identificacion)) {
       return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
+    }
+    // Dirección obligatoria solo para RUT chileno
+    if (tipoIdentificacion === "rut" && (!direccion || !direccion.trim())) {
+      return NextResponse.json(
+        { error: "La dirección es obligatoria para arrendatarios con RUT chileno" },
+        { status: 400 }
+      );
     }
     const diaEntrada = new Date(fechaEntrada + "T12:00:00").getDate();
     if (fechaPagoOrig !== diaEntrada) {
@@ -112,8 +121,10 @@ export async function POST(request: Request) {
           nombre: nombre.trim(),
           tipoIdentificacion: tipoIdentificacion.trim(),
           identificacion: identificacion.trim(),
-          direccion: direccion.trim(),
+          direccion: direccion ? direccion.trim() : null,
           telefono: telefono.trim(),
+          nombreEmergencia: nombreEmergencia ? String(nombreEmergencia).trim() : null,
+          telefonoEmergencia: telefonoEmergencia ? String(telefonoEmergencia).trim() : null,
           piso: Number(piso),
           habitacion: Number(habitacion),
           fechaEntrada: fechaEntradaDate,

@@ -220,6 +220,23 @@ export default async function ArrendatarioDetallePage({
               <p className="font-medium">{arrendatario.direccion ?? "—"}</p>
             </div>
           </div>
+          {(arrendatario.nombreEmergencia || arrendatario.telefonoEmergencia) && (
+            <div className="border-t border-gray-100 pt-3 mt-3">
+              <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
+                Contacto de emergencia
+              </p>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-gray-500">Nombre</p>
+                  <p className="font-medium">{arrendatario.nombreEmergencia ?? "—"}</p>
+                </div>
+                <div>
+                  <p className="text-gray-500">Teléfono</p>
+                  <p className="font-medium">{arrendatario.telefonoEmergencia ?? "—"}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Deuda penalización */}

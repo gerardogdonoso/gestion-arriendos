@@ -30,6 +30,8 @@ export default function ArrendatarioForm({
     identificacion: "",
     direccion: "",
     telefono: "",
+    nombreEmergencia: "",
+    telefonoEmergencia: "",
     piso: pisoPreseleccionado?.toString() ?? "1",
     habitacion: habitacionPreseleccionada?.toString() ?? "",
     fechaEntrada: new Date().toISOString().split("T")[0],
@@ -85,6 +87,13 @@ export default function ArrendatarioForm({
       return;
     }
 
+    // Dirección obligatoria solo para RUT chileno
+    if (form.tipoIdentificacion === "rut" && !form.direccion.trim()) {
+      setError("La dirección es obligatoria para arrendatarios con RUT chileno.");
+      setLoading(false);
+      return;
+    }
+
     // Calcular primerPagoMonto según opción elegida
     let primerPagoMonto: number | null = null;
     if (form.primerPagoEstado === "completo") {
@@ -109,6 +118,8 @@ export default function ArrendatarioForm({
           identificacion: form.identificacion,
           direccion: form.direccion,
           telefono: form.telefono,
+          nombreEmergencia: form.nombreEmergencia || null,
+          telefonoEmergencia: form.telefonoEmergencia || null,
           piso: Number(form.piso),
           habitacion: Number(form.habitacion),
           fechaEntrada: form.fechaEntrada,
@@ -197,16 +208,16 @@ export default function ArrendatarioForm({
         )}
       </div>
 
-      {/* Dirección */}
+      {/* Dirección — obligatoria solo para RUT chileno */}
       <div>
         <label htmlFor="direccion" className={labelClass}>
-          Dirección *
+          Dirección {form.tipoIdentificacion === "rut" ? "*" : <span className="text-gray-400 font-normal">(opcional)</span>}
         </label>
         <input
           id="direccion"
           name="direccion"
           type="text"
-          required
+          required={form.tipoIdentificacion === "rut"}
           value={form.direccion}
           onChange={handleChange}
           placeholder="Ej: Av. Providencia 1234, Depto 5B"
@@ -232,6 +243,46 @@ export default function ArrendatarioForm({
         <p className="text-xs text-gray-500 mt-1">
           Con código de país, sin espacios ni guiones
         </p>
+      </div>
+
+      {/* Contacto de emergencia (opcional) */}
+      <div className="border-t border-gray-200 pt-4">
+        <p className="text-sm font-medium text-gray-700 mb-2">
+          Contacto de emergencia <span className="text-gray-400 font-normal">(opcional)</span>
+        </p>
+        <p className="text-xs text-gray-500 mb-3">
+          Nombre y teléfono de un familiar o cercano al cual avisar en caso de emergencia.
+        </p>
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="nombreEmergencia" className={labelClass}>
+              Nombre del contacto
+            </label>
+            <input
+              id="nombreEmergencia"
+              name="nombreEmergencia"
+              type="text"
+              value={form.nombreEmergencia}
+              onChange={handleChange}
+              placeholder="Ej: María Pérez (hermana)"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="telefonoEmergencia" className={labelClass}>
+              Teléfono del contacto
+            </label>
+            <input
+              id="telefonoEmergencia"
+              name="telefonoEmergencia"
+              type="tel"
+              value={form.telefonoEmergencia}
+              onChange={handleChange}
+              placeholder="Ej: 56912345678"
+              className={inputClass}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Piso */}

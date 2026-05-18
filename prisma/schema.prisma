@@ -14,6 +14,8 @@ model Arrendatario {
   identificacion      String?
   direccion           String?
   telefono            String
+  nombreEmergencia    String?
+  telefonoEmergencia  String?
   piso          Int    @default(1)
   habitacion    Int
   fechaEntrada  DateTime
