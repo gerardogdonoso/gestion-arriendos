@@ -8,18 +8,14 @@ import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/s
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
-import AbonoItem from "@/components/pagos/AbonoItem";
+import PagarMesButton from "@/components/pagos/PagarMesButton";
+import HistorialPagosLista from "@/components/pagos/HistorialPagosLista";
 import CambioHabitacionButton from "@/components/arrendatarios/CambioHabitacionButton";
 import PagarPenalizacionButton from "@/components/prorrogas/PagarPenalizacionButton";
 import {
   obtenerFechaAncla,
   calcularDiasPenalizacion,
 } from "@/lib/negocio/penalizacion";
-
-const MESES = [
-  "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-];
 
 export default async function ArrendatarioDetallePage({
   params,
@@ -122,6 +118,21 @@ export default async function ArrendatarioDetallePage({
         !(p === arrendatario.piso && h === arrendatario.habitacion)
     )
   );
+
+  // Entries del historial con estadoPago precalculado (para componente cliente)
+  const historialEntries = Array.from(pagosPorMesMap.values()).map((entry) => ({
+    mes: entry.mes,
+    anio: entry.anio,
+    total: entry.total,
+    estadoPago: calcularEstadoPago(
+      arrendatario.monto, entry.total, fechaPagoVigHoy, hoy, entry.mes, entry.anio
+    ),
+    abonos: entry.abonos.map((a) => ({
+      id: a.id,
+      monto: a.monto,
+      fechaAbono: a.fechaAbono.toISOString(),
+    })),
+  }));
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -263,11 +274,18 @@ export default async function ArrendatarioDetallePage({
 
         {/* Acciones rápidas */}
         <div className="flex gap-2">
+          <PagarMesButton
+            arrendatarioId={arrendatario.id}
+            montoEsperado={arrendatario.monto}
+            abonadoMes={abonadoMes}
+            mesActual={mesActual}
+            anioActual={anioActual}
+          />
           <Link
             href={`/arrendatarios/${arrendatario.id}/pago`}
             className="flex-1 bg-blue-600 text-white text-sm font-medium py-2.5 rounded-lg text-center hover:bg-blue-700 transition-colors"
           >
-            + Registrar abono
+            + Abono
           </Link>
           <Link
             href={`/arrendatarios/${arrendatario.id}/prorroga`}
@@ -280,46 +298,7 @@ export default async function ArrendatarioDetallePage({
         {/* Historial de pagos */}
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <h2 className="font-semibold text-gray-800 mb-3">Historial de pagos</h2>
-          {pagosPorMesMap.size === 0 ? (
-            <p className="text-sm text-gray-400 italic">Sin pagos registrados</p>
-          ) : (
-            <div className="space-y-3">
-              {Array.from(pagosPorMesMap.values()).map((entry) => {
-                const estadoEntry = calcularEstadoPago(
-                  arrendatario.monto, entry.total, fechaPagoVigHoy, hoy, entry.mes, entry.anio
-                );
-                return (
-                  <div key={`${entry.anio}-${entry.mes}`} className="border-b border-gray-100 last:border-0 pb-3 last:pb-0">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-sm font-medium text-gray-800">
-                        {MESES[entry.mes]} {entry.anio}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-600">
-                          ${entry.total.toLocaleString("es-CL")}
-                        </span>
-                        <SemaforoEstado estado={estadoEntry} size="sm" />
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      {entry.abonos.map((abono) => (
-                        <AbonoItem
-                          key={abono.id}
-                          pago={{
-                            id: abono.id,
-                            monto: abono.monto,
-                            fechaAbono: abono.fechaAbono.toISOString(),
-                            mes: entry.mes,
-                            anio: entry.anio,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <HistorialPagosLista entries={historialEntries} />
         </div>
 
         {/* Acciones avanzadas */}
