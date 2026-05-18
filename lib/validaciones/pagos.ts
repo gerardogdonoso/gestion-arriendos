@@ -28,13 +28,15 @@ export function validarMesPago(
  * CB-007: El sistema bloquea la asignación si la habitación está ocupada.
  */
 export function validarHabitacionDisponible(
+  piso: number,
   habitacion: number,
-  ocupadas: number[]
+  ocupadas: { piso: number; habitacion: number }[]
 ): { valido: boolean; error?: string } {
-  if (ocupadas.includes(habitacion)) {
+  const ocupada = ocupadas.some((o) => o.piso === piso && o.habitacion === habitacion);
+  if (ocupada) {
     return {
       valido: false,
-      error: `La habitación ${habitacion} está ocupada. Debe dar de baja al ocupante actual antes de asignarla (RN-001, CB-007)`,
+      error: `La habitación ${habitacion} (Piso ${piso}) está ocupada. Debe dar de baja al ocupante actual antes de asignarla (RN-001, CB-007)`,
     };
   }
   return { valido: true };

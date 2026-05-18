@@ -5,26 +5,36 @@ import { prisma } from "@/lib/db";
 import ArrendatarioForm from "@/components/arrendatarios/ArrendatarioForm";
 import Link from "next/link";
 
-async function getHabitacionesLibres(): Promise<number[]> {
+const PISOS = [
+  { piso: 1, total: 18 },
+  { piso: 2, total: 5 },
+];
+
+async function getHabitacionesLibres(): Promise<{ piso: number; habitacion: number }[]> {
   const ocupadas = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
-    select: { habitacion: true },
+    select: { piso: true, habitacion: true },
   });
-  const ocupadasSet = new Set(ocupadas.map((a) => a.habitacion));
-  return Array.from({ length: 20 }, (_, i) => i + 1).filter(
-    (n) => !ocupadasSet.has(n)
+  const ocupadasSet = new Set(ocupadas.map((a) => `${a.piso}-${a.habitacion}`));
+  return PISOS.flatMap(({ piso, total }) =>
+    Array.from({ length: total }, (_, i) => ({ piso, habitacion: i + 1 })).filter(
+      ({ piso: p, habitacion: h }) => !ocupadasSet.has(`${p}-${h}`)
+    )
   );
 }
 
 export default async function NuevoArrendatarioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ habitacion?: string }>;
+  searchParams: Promise<{ habitacion?: string; piso?: string }>;
 }) {
   const params = await searchParams;
   const habitacionesLibres = await getHabitacionesLibres();
   const habitacionPreseleccionada = params.habitacion
     ? Number(params.habitacion)
+    : undefined;
+  const pisoPreseleccionado = params.piso
+    ? Number(params.piso)
     : undefined;
 
   return (
@@ -53,6 +63,7 @@ export default async function NuevoArrendatarioPage({
             <ArrendatarioForm
               habitacionesLibres={habitacionesLibres}
               habitacionPreseleccionada={habitacionPreseleccionada}
+              pisoPreseleccionado={pisoPreseleccionado}
             />
           </div>
         )}

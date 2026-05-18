@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       identificacion,
       direccion,
       telefono,
+      piso,
       habitacion,
       fechaEntrada,
       fechaPagoOrig,
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
     } = body;
 
     // Validaciones básicas
-    if (!nombre || !telefono || !habitacion || !fechaEntrada || !fechaPagoOrig || !monto) {
+    if (!nombre || !telefono || !piso || !habitacion || !fechaEntrada || !fechaPagoOrig || !monto) {
       return NextResponse.json(
         { error: "Todos los campos son requeridos" },
         { status: 400 }
@@ -94,10 +95,9 @@ export async function POST(request: Request) {
     // RN-001 / CB-007: verificar habitación disponible
     const ocupadas = await prisma.arrendatario.findMany({
       where: { estado: "activo" },
-      select: { habitacion: true },
+      select: { piso: true, habitacion: true },
     });
-    const numerosOcupados = ocupadas.map((a) => a.habitacion);
-    const validacion = validarHabitacionDisponible(habitacion, numerosOcupados);
+    const validacion = validarHabitacionDisponible(Number(piso), habitacion, ocupadas);
 
     if (!validacion.valido) {
       return NextResponse.json({ error: validacion.error }, { status: 409 });
@@ -114,6 +114,7 @@ export async function POST(request: Request) {
           identificacion: identificacion.trim(),
           direccion: direccion.trim(),
           telefono: telefono.trim(),
+          piso: Number(piso),
           habitacion: Number(habitacion),
           fechaEntrada: fechaEntradaDate,
           fechaPagoOrig: Number(fechaPagoOrig),

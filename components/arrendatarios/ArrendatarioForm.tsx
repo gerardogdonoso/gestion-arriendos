@@ -7,14 +7,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
 
+type HabitacionLibre = { piso: number; habitacion: number };
+
 type Props = {
-  habitacionesLibres: number[];
+  habitacionesLibres: HabitacionLibre[];
   habitacionPreseleccionada?: number;
+  pisoPreseleccionado?: number;
 };
 
 export default function ArrendatarioForm({
   habitacionesLibres,
   habitacionPreseleccionada,
+  pisoPreseleccionado,
 }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -26,6 +30,7 @@ export default function ArrendatarioForm({
     identificacion: "",
     direccion: "",
     telefono: "",
+    piso: pisoPreseleccionado?.toString() ?? "1",
     habitacion: habitacionPreseleccionada?.toString() ?? "",
     fechaEntrada: new Date().toISOString().split("T")[0],
     fechaPagoOrig: new Date().getDate().toString(),
@@ -33,6 +38,13 @@ export default function ArrendatarioForm({
     primerPagoEstado: "completo" as "completo" | "parcial" | "ninguno",
     primerPagoMontoParcial: "",
   });
+
+  const preseleccionado = !!(habitacionPreseleccionada && pisoPreseleccionado);
+
+  // Habitaciones libres del piso seleccionado
+  const habitacionesDelPiso = habitacionesLibres
+    .filter((h) => h.piso === Number(form.piso))
+    .map((h) => h.habitacion);
   const [rutError, setRutError] = useState<string | null>(null);
 
   function handleChange(
@@ -42,6 +54,8 @@ export default function ArrendatarioForm({
     if (name === "fechaEntrada" && value) {
       const dia = new Date(value + "T12:00:00").getDate();
       setForm((prev) => ({ ...prev, fechaEntrada: value, fechaPagoOrig: dia.toString() }));
+    } else if (name === "piso") {
+      setForm((prev) => ({ ...prev, piso: value, habitacion: "" }));
     } else {
       setForm((prev) => ({ ...prev, [name]: value }));
     }
@@ -95,6 +109,7 @@ export default function ArrendatarioForm({
           identificacion: form.identificacion,
           direccion: form.direccion,
           telefono: form.telefono,
+          piso: Number(form.piso),
           habitacion: Number(form.habitacion),
           fechaEntrada: form.fechaEntrada,
           fechaPagoOrig: Number(form.fechaPagoOrig),
@@ -219,6 +234,32 @@ export default function ArrendatarioForm({
         </p>
       </div>
 
+      {/* Piso */}
+      <div>
+        <label className={labelClass}>Piso *</label>
+        {preseleccionado ? (
+          <p className="text-sm font-medium text-gray-800 py-2">
+            Piso {form.piso}
+            <span className="text-xs text-gray-400 ml-2">(pre-seleccionado desde la grilla)</span>
+          </p>
+        ) : (
+          <div className="flex gap-3">
+            {["1", "2"].map((p) => (
+              <label key={p} className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="piso"
+                  value={p}
+                  checked={form.piso === p}
+                  onChange={handleChange}
+                />
+                <span className="text-sm font-medium">Piso {p}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Habitación */}
       <div>
         <label htmlFor="habitacion" className={labelClass}>
@@ -230,19 +271,24 @@ export default function ArrendatarioForm({
           required
           value={form.habitacion}
           onChange={handleChange}
-          disabled={!!habitacionPreseleccionada}
-          className={`${inputClass} ${habitacionPreseleccionada ? "bg-gray-100 cursor-not-allowed" : ""}`}
+          disabled={preseleccionado}
+          className={`${inputClass} ${preseleccionado ? "bg-gray-100 cursor-not-allowed" : ""}`}
         >
           <option value="">Seleccionar habitación</option>
-          {habitacionesLibres.map((n) => (
+          {habitacionesDelPiso.map((n) => (
             <option key={n} value={n}>
               Habitación {n}
             </option>
           ))}
         </select>
-        {habitacionPreseleccionada && (
+        {preseleccionado && (
           <p className="text-xs text-gray-500 mt-1">
             Habitación pre-seleccionada desde la grilla
+          </p>
+        )}
+        {!preseleccionado && habitacionesDelPiso.length === 0 && (
+          <p className="text-xs text-orange-600 mt-1">
+            No hay habitaciones libres en este piso
           </p>
         )}
       </div>

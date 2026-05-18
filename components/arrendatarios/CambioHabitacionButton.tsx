@@ -8,9 +8,10 @@ import CambioHabitacionForm from "./CambioHabitacionForm";
 
 type Props = {
   arrendatarioId: number;
+  pisoActual: number;
   habitacionActual: number;
   montoActual: number;
-  habitacionesLibres: number[];
+  habitacionesLibres: { piso: number; habitacion: number }[];
 };
 
 export default function CambioHabitacionButton(props: Props) {

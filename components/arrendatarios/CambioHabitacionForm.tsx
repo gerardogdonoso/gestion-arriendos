@@ -8,15 +8,17 @@ import { useRouter } from "next/navigation";
 
 type Props = {
   arrendatarioId: number;
+  pisoActual: number;
   habitacionActual: number;
   montoActual: number;
-  habitacionesLibres: number[];
+  habitacionesLibres: { piso: number; habitacion: number }[];
   onCancel: () => void;
   onSuccess: () => void;
 };
 
 export default function CambioHabitacionForm({
   arrendatarioId,
+  pisoActual,
   habitacionActual,
   montoActual,
   habitacionesLibres,
@@ -25,7 +27,7 @@ export default function CambioHabitacionForm({
 }: Props) {
   const router = useRouter();
   const [form, setForm] = useState({
-    nuevaHabitacion: "",
+    nuevaHabitacion: "", // formato "piso-habitacion"
     nuevoMonto: montoActual.toString(),
   });
   const [loading, setLoading] = useState(false);
@@ -45,11 +47,13 @@ export default function CambioHabitacionForm({
     setLoading(true);
     setError(null);
     try {
+      const [pisoPart, habitacionPart] = form.nuevaHabitacion.split("-");
       const res = await fetch(`/api/arrendatarios/${arrendatarioId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          habitacion: Number(form.nuevaHabitacion),
+          piso: Number(pisoPart),
+          habitacion: Number(habitacionPart),
           monto: Number(form.nuevoMonto),
         }),
       });
@@ -83,7 +87,8 @@ export default function CambioHabitacionForm({
 
       <div>
         <label className={labelClass}>
-          Nueva habitación * <span className="text-gray-500 font-normal">(actual: {habitacionActual})</span>
+          Nueva habitación *{" "}
+          <span className="text-gray-500 font-normal">(actual: Piso {pisoActual} · Hab. {habitacionActual})</span>
         </label>
         <select
           name="nuevaHabitacion"
@@ -93,8 +98,10 @@ export default function CambioHabitacionForm({
           required
         >
           <option value="">Seleccionar habitación libre</option>
-          {habitacionesLibres.map((n) => (
-            <option key={n} value={n}>Habitación {n}</option>
+          {habitacionesLibres.map(({ piso, habitacion }) => (
+            <option key={`${piso}-${habitacion}`} value={`${piso}-${habitacion}`}>
+              Piso {piso} · Habitación {habitacion}
+            </option>
           ))}
         </select>
         {habitacionesLibres.length === 0 && (

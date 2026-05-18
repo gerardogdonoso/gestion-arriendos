@@ -150,7 +150,7 @@ export async function PUT(request: Request, { params }: Params) {
     const { id } = await params;
     const arrendatarioId = Number(id);
     const body = await request.json();
-    const { nombre, tipoIdentificacion, identificacion, direccion, telefono, habitacion, monto, estado } = body;
+    const { nombre, tipoIdentificacion, identificacion, direccion, telefono, piso, habitacion, monto, estado } = body;
 
     if (tipoIdentificacion === "rut" && identificacion && !validarRut(identificacion)) {
       return NextResponse.json({ error: "RUT inválido" }, { status: 400 });
@@ -163,15 +163,18 @@ export async function PUT(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Arrendatario no encontrado" }, { status: 404 });
     }
 
-    // RN-010: si cambia habitación, verificar que esté libre
-    if (habitacion && habitacion !== actual.habitacion) {
+    // RN-010: si cambia habitación o piso, verificar que esté libre
+    const nuevoPiso = piso ?? actual.piso;
+    const nuevaHabitacion = habitacion ?? actual.habitacion;
+    if (nuevoPiso !== actual.piso || nuevaHabitacion !== actual.habitacion) {
       const ocupadas = await prisma.arrendatario.findMany({
         where: { estado: "activo", id: { not: arrendatarioId } },
-        select: { habitacion: true },
+        select: { piso: true, habitacion: true },
       });
       const validacion = validarHabitacionDisponible(
-        habitacion,
-        ocupadas.map((a) => a.habitacion)
+        Number(nuevoPiso),
+        Number(nuevaHabitacion),
+        ocupadas
       );
       if (!validacion.valido) {
         return NextResponse.json({ error: validacion.error }, { status: 409 });
@@ -186,6 +189,7 @@ export async function PUT(request: Request, { params }: Params) {
         ...(identificacion !== undefined && { identificacion: identificacion?.trim() ?? null }),
         ...(direccion !== undefined && { direccion: direccion?.trim() ?? null }),
         ...(telefono && { telefono: telefono.trim() }),
+        ...(piso && { piso: Number(piso) }),
         ...(habitacion && { habitacion: Number(habitacion) }),
         ...(monto && { monto: Number(monto) }),
         ...(estado === "baja" && { estado: "baja" }),

@@ -106,14 +106,20 @@ export default async function ArrendatarioDetallePage({
     (p) => p.tipo === "permanente" && p.penalizacionPagada
   );
 
+  const PISOS = [{ piso: 1, total: 18 }, { piso: 2, total: 5 }];
+
   // Habitaciones libres (para cambio de habitación) — excluyendo la actual
   const ocupadas = await prisma.arrendatario.findMany({
     where: { estado: "activo", id: { not: arrendatario.id } },
-    select: { habitacion: true },
+    select: { piso: true, habitacion: true },
   });
-  const ocupadasSet = new Set(ocupadas.map((a) => a.habitacion));
-  const habitacionesLibres = Array.from({ length: 20 }, (_, i) => i + 1).filter(
-    (n) => !ocupadasSet.has(n) && n !== arrendatario.habitacion
+  const ocupadasSet = new Set(ocupadas.map((a) => `${a.piso}-${a.habitacion}`));
+  const habitacionesLibres = PISOS.flatMap(({ piso, total }) =>
+    Array.from({ length: total }, (_, i) => ({ piso, habitacion: i + 1 })).filter(
+      ({ piso: p, habitacion: h }) =>
+        !ocupadasSet.has(`${p}-${h}`) &&
+        !(p === arrendatario.piso && h === arrendatario.habitacion)
+    )
   );
 
   return (
@@ -133,7 +139,7 @@ export default async function ArrendatarioDetallePage({
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <p className="text-gray-500">Habitación</p>
-              <p className="font-medium">N° {arrendatario.habitacion}</p>
+              <p className="font-medium">Piso {arrendatario.piso} · N° {arrendatario.habitacion}</p>
             </div>
             <div>
               <p className="text-gray-500">Monto mensual</p>
@@ -290,6 +296,7 @@ export default async function ArrendatarioDetallePage({
           <>
             <CambioHabitacionButton
               arrendatarioId={arrendatario.id}
+              pisoActual={arrendatario.piso}
               habitacionActual={arrendatario.habitacion}
               montoActual={arrendatario.monto}
               habitacionesLibres={habitacionesLibres}

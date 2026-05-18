@@ -1,4 +1,4 @@
-// Grilla de 20 habitaciones — Server Component
+// Grilla de habitaciones por piso — Server Component
 // BRD: PR-007, CE-001 | SPEC §3.1
 
 import HabitacionCard from "./HabitacionCard";
@@ -7,9 +7,13 @@ import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semafor
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
-const TOTAL_HABITACIONES = 20;
+const PISOS = [
+  { piso: 1, total: 18 },
+  { piso: 2, total: 5 },
+];
 
 type HabitacionVista = {
+  piso: number;
   numero: number;
   estado: "libre" | "activo";
   arrendatario?: {
@@ -20,7 +24,7 @@ type HabitacionVista = {
   };
 };
 
-async function getHabitaciones(): Promise<HabitacionVista[]> {
+async function getHabitaciones(): Promise<{ piso: number; habitaciones: HabitacionVista[] }[]> {
   const hoy = new Date();
   const mesActual = hoy.getMonth() + 1;
   const anioActual = hoy.getFullYear();
@@ -44,58 +48,62 @@ async function getHabitaciones(): Promise<HabitacionVista[]> {
     },
   });
 
-  const porHabitacion = new Map(arrendatarios.map((a) => [a.habitacion, a]));
+  const porClave = new Map(arrendatarios.map((a) => [`${a.piso}-${a.habitacion}`, a]));
 
-  return Array.from({ length: TOTAL_HABITACIONES }, (_, i) => {
-    const numero = i + 1;
-    const arrendatario = porHabitacion.get(numero);
+  return PISOS.map(({ piso, total }) => {
+    const habitaciones = Array.from({ length: total }, (_, i) => {
+      const numero = i + 1;
+      const arrendatario = porClave.get(`${piso}-${numero}`);
 
-    if (!arrendatario) return { numero, estado: "libre" as const };
+      if (!arrendatario) return { piso, numero, estado: "libre" as const };
 
-    const prorrogaActiva = arrendatario.prorrogas[0] ?? null;
-    const fechaPagoVig = obtenerFechaPagoVigente(
-      arrendatario.fechaPagoVig,
-      prorrogaActiva
-        ? {
-            tipo: prorrogaActiva.tipo as "temporal" | "permanente",
-            nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
-            mes: prorrogaActiva.mes ?? undefined,
-            anio: prorrogaActiva.anio ?? undefined,
-          }
-        : null,
-      mesActual,
-      anioActual
-    );
+      const prorrogaActiva = arrendatario.prorrogas[0] ?? null;
+      const fechaPagoVig = obtenerFechaPagoVigente(
+        arrendatario.fechaPagoVig,
+        prorrogaActiva
+          ? {
+              tipo: prorrogaActiva.tipo as "temporal" | "permanente",
+              nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
+              mes: prorrogaActiva.mes ?? undefined,
+              anio: prorrogaActiva.anio ?? undefined,
+            }
+          : null,
+        mesActual,
+        anioActual
+      );
 
-    const totalAbonado = arrendatario.pagos.reduce((sum, p) => sum + p.monto, 0);
+      const totalAbonado = arrendatario.pagos.reduce((sum, p) => sum + p.monto, 0);
 
-    return {
-      numero,
-      estado: "activo" as const,
-      arrendatario: {
-        id: arrendatario.id,
-        nombre: arrendatario.nombre,
-        estadoPago: calcularEstadoPago(
-          arrendatario.monto,
-          totalAbonado,
-          fechaPagoVig,
-          hoy,
-          mesActual,
-          anioActual
-        ),
-        diasRestantes: calcularDiasRestantes(fechaPagoVig, hoy),
-      },
-    };
+      return {
+        piso,
+        numero,
+        estado: "activo" as const,
+        arrendatario: {
+          id: arrendatario.id,
+          nombre: arrendatario.nombre,
+          estadoPago: calcularEstadoPago(
+            arrendatario.monto,
+            totalAbonado,
+            fechaPagoVig,
+            hoy,
+            mesActual,
+            anioActual
+          ),
+          diasRestantes: calcularDiasRestantes(fechaPagoVig, hoy),
+        },
+      };
+    });
+    return { piso, habitaciones };
   });
 }
 
 export default async function HabitacionGrid() {
-  const habitaciones = await getHabitaciones();
+  const pisos = await getHabitaciones();
 
   return (
-    <div>
+    <div className="space-y-6">
       {/* Leyenda */}
-      <div className="flex flex-wrap gap-4 mb-4 text-sm text-gray-600">
+      <div className="flex flex-wrap gap-4 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Pagado
         </span>
@@ -110,12 +118,18 @@ export default async function HabitacionGrid() {
         </span>
       </div>
 
-      {/* Grilla 4 columnas en móvil, 5 en tablet+ */}
-      <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
-        {habitaciones.map((h) => (
-          <HabitacionCard key={h.numero} habitacion={h} />
-        ))}
-      </div>
+      {pisos.map(({ piso, habitaciones }) => (
+        <div key={piso}>
+          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-2">
+            Piso {piso}
+          </h2>
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+            {habitaciones.map((h) => (
+              <HabitacionCard key={`${h.piso}-${h.numero}`} habitacion={h} />
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

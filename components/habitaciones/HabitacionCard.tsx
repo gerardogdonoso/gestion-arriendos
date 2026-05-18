@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import type { EstadoPago } from "@/types";
 
 type HabitacionVista = {
+  piso: number;
   numero: number;
   estado: "libre" | "activo";
   arrendatario?: {
@@ -45,14 +46,14 @@ function formatDias(dias: number): string {
 
 export default function HabitacionCard({ habitacion }: Props) {
   const router = useRouter();
-  const { numero, estado, arrendatario } = habitacion;
+  const { piso, numero, estado, arrendatario } = habitacion;
   const estadoKey = arrendatario?.estadoPago ?? "libre";
 
   function handleClick() {
     if (estado === "activo" && arrendatario) {
       router.push(`/arrendatarios/${arrendatario.id}`);
     } else {
-      router.push(`/arrendatarios/nuevo?habitacion=${numero}`);
+      router.push(`/arrendatarios/nuevo?piso=${piso}&habitacion=${numero}`);
     }
   }
 
