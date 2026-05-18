@@ -41,8 +41,15 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { nombre, telefono, habitacion, fechaEntrada, fechaPagoOrig, monto } =
-      body;
+    const {
+      nombre,
+      telefono,
+      habitacion,
+      fechaEntrada,
+      fechaPagoOrig,
+      monto,
+      primerPagoMonto, // opcional — si > 0, se registra como primer Pago
+    } = body;
 
     // Validaciones básicas
     if (!nombre || !telefono || !habitacion || !fechaEntrada || !fechaPagoOrig || !monto) {
@@ -63,6 +70,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    if (primerPagoMonto !== null && primerPagoMonto !== undefined && primerPagoMonto < 0) {
+      return NextResponse.json(
+        { error: "El primer pago no puede ser negativo" },
+        { status: 400 }
+      );
+    }
 
     // RN-001 / CB-007: verificar habitación disponible
     const ocupadas = await prisma.arrendatario.findMany({
@@ -76,18 +89,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validacion.error }, { status: 409 });
     }
 
-    // Crear arrendatario — fechaPagoVig = fechaPagoOrig al inicio
-    const nuevo = await prisma.arrendatario.create({
-      data: {
-        nombre: nombre.trim(),
-        telefono: telefono.trim(),
-        habitacion: Number(habitacion),
-        fechaEntrada: new Date(fechaEntrada),
-        fechaPagoOrig: Number(fechaPagoOrig),
-        fechaPagoVig: Number(fechaPagoOrig),
-        monto: Number(monto),
-        estado: "activo",
-      },
+    const fechaEntradaDate = new Date(fechaEntrada);
+
+    // Transacción atómica: crear Arrendatario + opcional Pago inicial
+    const nuevo = await prisma.$transaction(async (tx) => {
+      const arrendatario = await tx.arrendatario.create({
+        data: {
+          nombre: nombre.trim(),
+          telefono: telefono.trim(),
+          habitacion: Number(habitacion),
+          fechaEntrada: fechaEntradaDate,
+          fechaPagoOrig: Number(fechaPagoOrig),
+          fechaPagoVig: Number(fechaPagoOrig),
+          monto: Number(monto),
+          estado: "activo",
+        },
+      });
+
+      // Si hay primer pago, registrarlo para el mes/año de la fecha de entrada
+      if (primerPagoMonto && primerPagoMonto > 0) {
+        await tx.pago.create({
+          data: {
+            arrendatarioId: arrendatario.id,
+            mes: fechaEntradaDate.getMonth() + 1,
+            anio: fechaEntradaDate.getFullYear(),
+            monto: Number(primerPagoMonto),
+            fechaAbono: fechaEntradaDate,
+          },
+        });
+      }
+
+      return arrendatario;
     });
 
     return NextResponse.json({ data: { id: nuevo.id } }, { status: 201 });

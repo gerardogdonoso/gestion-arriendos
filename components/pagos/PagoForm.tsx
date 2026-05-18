@@ -158,7 +158,7 @@ export default function PagoForm({
           max={new Date().toISOString().split("T")[0]}
           className={inputClass} required
         />
-        <p className="text-xs text-gray-500 mt-1">Permite fechas retroactivas (RN-012)</p>
+        <p className="text-xs text-gray-500 mt-1">Permite fechas retroactivas</p>
       </div>
 
       {warning && (

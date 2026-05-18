@@ -1,33 +1,83 @@
-// Lógica de penalización — RN-004 y RN-005
+// Lógica de penalización — RN-004, RN-005
 // Fuente de verdad: docs/BRD.md §5
 
-/**
- * RN-004: Calcula la penalización por prórroga permanente.
- * Fórmula: monto mensual ÷ 30 × días corridos desde fecha de entrada original
- *
- * @param montoMensual - Monto de arriendo mensual acordado (DA-006)
- * @param diasCorridos - Días de diferencia entre fecha original y nueva fecha de pago
- * @returns Monto de penalización a cobrar (DA-013)
- */
-export function calcularPenalizacion(
-  montoMensual: number,
-  diasCorridos: number
-): number {
-  // RN-005: solo aplica en prórroga permanente (validar antes de llamar)
-  return (montoMensual / 30) * diasCorridos;
+const MS_DIA = 86_400_000;
+
+/** Último día del mes (1-31) para un (year, month). month es 0-based. */
+function ultimoDiaDelMes(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+/** Suma 1 mes ajustando el día al último del mes si no existe (ej: 31 → 28/29/30). */
+export function sumarUnMesAjustado(fecha: Date): Date {
+  const y = fecha.getFullYear();
+  const m = fecha.getMonth();
+  const d = fecha.getDate();
+  const nuevoMes = m + 1;
+  const diaMax = ultimoDiaDelMes(y, nuevoMes);
+  return new Date(y, nuevoMes, Math.min(d, diaMax), 12, 0, 0, 0);
+}
+
+/** Primer vencimiento: primer (year, month, fechaPagoOrig) que sea >= fechaEntrada. */
+export function primerVencimientoDesde(fechaEntrada: Date, diaPago: number): Date {
+  const y = fechaEntrada.getFullYear();
+  const m = fechaEntrada.getMonth();
+  const candidata = new Date(y, m, diaPago, 12, 0, 0, 0);
+  if (candidata.getTime() >= fechaEntrada.getTime()) return candidata;
+  return new Date(y, m + 1, diaPago, 12, 0, 0, 0);
 }
 
 /**
- * Calcula los días corridos entre la fecha de pago original y la nueva fecha.
- * Siempre se mide desde el día de entrada original (RN-002).
- *
- * @param diaOriginal - Día del mes de la fecha de entrada original (fechaPagoOrig)
- * @param diaNuevo - Nuevo día del mes acordado para la prórroga permanente
- * @returns Días de diferencia (positivo si el nuevo día es posterior)
+ * Ancla del calendario actual:
+ * - nuevaFechaPago de la última prórroga permanente con penalizacionPagada=true, o
+ * - primer vencimiento derivado de fechaEntrada + fechaPagoOrig.
+ * Las prórrogas temporales NO afectan el ancla.
  */
-export function calcularDiasCorridos(
-  diaOriginal: number,
-  diaNuevo: number
+export function obtenerFechaAncla(
+  fechaEntrada: Date,
+  fechaPagoOrig: number,
+  prorrogas: Array<{
+    tipo: string;
+    penalizacionPagada: boolean;
+    nuevaFechaPago: Date;
+    createdAt: Date;
+  }>
+): Date {
+  const ultimaPagada = prorrogas
+    .filter((p) => p.tipo === "permanente" && p.penalizacionPagada)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  if (ultimaPagada) return ultimaPagada.nuevaFechaPago;
+  return primerVencimientoDesde(fechaEntrada, fechaPagoOrig);
+}
+
+/** Avanza el ancla mes a mes hasta superar estrictamente "hoy". */
+export function proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date {
+  let cursor = new Date(ancla);
+  while (cursor.getTime() <= hoy.getTime()) {
+    cursor = sumarUnMesAjustado(cursor);
+  }
+  return cursor;
+}
+
+/**
+ * Días de atraso: cuánto se corre HACIA ADELANTE la nueva fecha de pago
+ * respecto a la próxima fecha esperada desde el ancla.
+ * Si la nueva fecha es igual o anterior, devuelve 0 (sin multa).
+ */
+export function calcularDiasPenalizacion(
+  ancla: Date,
+  nuevaFechaPago: Date,
+  hoy: Date
 ): number {
-  return diaNuevo - diaOriginal;
+  const esperada = proximaFechaDePagoDesdeAncla(ancla, hoy);
+  const dias = Math.floor((nuevaFechaPago.getTime() - esperada.getTime()) / MS_DIA);
+  return Math.max(0, dias);
+}
+
+/** RN-004: monto mensual ÷ 30 × días de atraso. */
+export function calcularPenalizacion(
+  montoMensual: number,
+  diasAtraso: number
+): number {
+  return (montoMensual / 30) * diasAtraso;
 }

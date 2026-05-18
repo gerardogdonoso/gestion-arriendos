@@ -26,6 +26,8 @@ export default function ArrendatarioForm({
     fechaEntrada: new Date().toISOString().split("T")[0],
     fechaPagoOrig: "",
     monto: "",
+    primerPagoEstado: "completo" as "completo" | "parcial" | "pendiente",
+    primerPagoMontoParcial: "",
   });
 
   function handleChange(
@@ -40,15 +42,32 @@ export default function ArrendatarioForm({
     setLoading(true);
     setError(null);
 
+    // Calcular primerPagoMonto según opción elegida
+    let primerPagoMonto: number | null = null;
+    if (form.primerPagoEstado === "completo") {
+      primerPagoMonto = Number(form.monto);
+    } else if (form.primerPagoEstado === "parcial") {
+      const parcial = Number(form.primerPagoMontoParcial);
+      if (!parcial || parcial <= 0) {
+        setError("Indica el monto del abono parcial");
+        setLoading(false);
+        return;
+      }
+      primerPagoMonto = parcial;
+    }
+
     try {
       const res = await fetch("/api/arrendatarios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
+          nombre: form.nombre,
+          telefono: form.telefono,
           habitacion: Number(form.habitacion),
+          fechaEntrada: form.fechaEntrada,
           fechaPagoOrig: Number(form.fechaPagoOrig),
           monto: Number(form.monto),
+          primerPagoMonto,
         }),
       });
 
@@ -156,7 +175,7 @@ export default function ArrendatarioForm({
           className={inputClass}
         />
         <p className="text-xs text-gray-500 mt-1">
-          Inmutable — no se podrá cambiar después (RN-002)
+          Inmutable — no se podrá cambiar después
         </p>
       </div>
 
@@ -196,6 +215,76 @@ export default function ArrendatarioForm({
           placeholder="Ej: 150000"
           className={inputClass}
         />
+      </div>
+
+      {/* Estado del primer mes */}
+      <div className="border-t border-gray-200 pt-4">
+        <label className={labelClass}>Estado del primer mes *</label>
+        <p className="text-xs text-gray-500 mb-2">
+          La práctica común es cobrar el mes al ingresar
+        </p>
+        <div className="space-y-2">
+          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+            <input
+              type="radio"
+              name="primerPagoEstado"
+              value="completo"
+              checked={form.primerPagoEstado === "completo"}
+              onChange={handleChange}
+              className="mt-0.5"
+            />
+            <div className="flex-1">
+              <div className="font-medium text-sm">Pago completo recibido</div>
+              <div className="text-xs text-gray-500 mt-0.5">
+                {form.monto
+                  ? `Se registrará un abono de $${Number(form.monto).toLocaleString("es-CL")}`
+                  : "Se registrará el monto completo del primer mes"}
+              </div>
+            </div>
+          </label>
+          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+            <input
+              type="radio"
+              name="primerPagoEstado"
+              value="parcial"
+              checked={form.primerPagoEstado === "parcial"}
+              onChange={handleChange}
+              className="mt-0.5"
+            />
+            <div className="flex-1">
+              <div className="font-medium text-sm">Abono parcial recibido</div>
+              {form.primerPagoEstado === "parcial" && (
+                <div className="mt-2">
+                  <input
+                    name="primerPagoMontoParcial"
+                    type="number"
+                    value={form.primerPagoMontoParcial}
+                    onChange={handleChange}
+                    min={1}
+                    placeholder="Monto del abono"
+                    className={inputClass}
+                  />
+                </div>
+              )}
+            </div>
+          </label>
+          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+            <input
+              type="radio"
+              name="primerPagoEstado"
+              value="pendiente"
+              checked={form.primerPagoEstado === "pendiente"}
+              onChange={handleChange}
+              className="mt-0.5"
+            />
+            <div className="flex-1">
+              <div className="font-medium text-sm">Pendiente de pago</div>
+              <div className="text-xs text-gray-500 mt-0.5">
+                Sin abono registrado. Aparecerá en rojo en la grilla.
+              </div>
+            </div>
+          </label>
+        </div>
       </div>
 
       {/* Error */}

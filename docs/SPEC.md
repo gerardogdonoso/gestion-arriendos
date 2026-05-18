@@ -1,0 +1,1007 @@
+# SPEC técnico — App de Gestión de Arriendos v1.0
+
+**Fecha:** 2026-05-16
+**Estado:** Borrador — pendiente aprobación
+**Fuente de verdad:** `docs/BRD.md`
+**Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
+
+> Este documento describe **cómo se construye** lo que el BRD dice **qué debe hacer**.
+> Nada aquí contradice ni extiende el BRD — solo lo traduce a decisiones técnicas.
+
+---
+
+## Índice
+
+1. [Arquitectura general](#1-arquitectura-general)
+2. [Pantallas y rutas](#2-pantallas-y-rutas)
+3. [Componentes UI](#3-componentes-ui)
+4. [API endpoints](#4-api-endpoints)
+5. [Lógica de negocio (lib/)](#5-lógica-de-negocio-lib)
+6. [Cron de alertas](#6-cron-de-alertas)
+7. [Flujos completos](#7-flujos-completos)
+8. [Estados de UI y errores](#8-estados-de-ui-y-errores)
+9. [Orden de implementación](#9-orden-de-implementación)
+
+---
+
+## 1. Arquitectura general
+
+```
+Navegador (mobile-first)
+    │
+    ▼
+Next.js App Router (Vercel)
+    ├── /app/(pages)        ← Pantallas React (Server + Client Components)
+    ├── /app/api/           ← Route Handlers (backend REST)
+    └── /lib/               ← Lógica de negocio pura (sin Next.js)
+         ├── negocio/       ← Reglas RN-001 a RN-014
+         ├── alertas/       ← WhatsApp Meta API
+         └── validaciones/  ← Guards de entrada
+    │
+    ▼
+Prisma ORM → PostgreSQL (Neon)
+```
+
+**Decisiones de arquitectura:**
+- Sin autenticación en V1 — app de uso personal, URL no pública conocida
+- Sin estado global (Zustand/Redux) — fetch directo en cada página
+- Sin shadcn/ui — Tailwind puro para mantener simplicidad
+- Colores semáforo: `verde = #16a34a`, `amarillo = #d97706`, `rojo = #dc2626`
+
+---
+
+## 2. Pantallas y rutas
+
+### 2.1 `/` — Dashboard (grilla de habitaciones)
+
+**BRD:** PR-007, CE-001, AL-008
+
+**Descripción:** Vista principal. Grilla de 20 habitaciones. Cada tarjeta muestra número, nombre del arrendatario (si hay uno), y semáforo de estado de pago del mes actual.
+
+**Datos que necesita:**
+```ts
+// GET /api/habitaciones → HabitacionVista[]
+type HabitacionVista = {
+  numero: number           // 1-20
+  estado: 'libre' | 'activo'
+  arrendatario?: {
+    id: number
+    nombre: string
+    estadoPago: 'pagado' | 'parcial' | 'impago' | 'vencido'
+    diasRestantes: number  // días hasta fecha de pago vigente (negativo = vencido)
+  }
+}
+```
+
+**Layout:**
+- Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
+- Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
+- Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
+- Leyenda: 🟢 Pagado / 🟡 Parcial / 🔴 Impago / ⚪ Libre
+- Tap en habitación ocupada → navega a `/arrendatarios/[id]`
+- Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
+
+**Componentes usados:** `<HabitacionGrid>`, `<HabitacionCard>`, `<SemaforoEstado>`
+
+---
+
+### 2.2 `/arrendatarios/nuevo` — Registrar arrendatario
+
+**BRD:** PR-001, RN-001, RN-002, CB-007
+
+**Descripción:** Formulario para ingresar un nuevo arrendatario.
+
+**Campos del formulario:**
+| Campo | Tipo | Validación |
+|-------|------|-----------|
+| Nombre completo | text | requerido, min 2 chars |
+| Teléfono WhatsApp | text | requerido, solo dígitos, 9-12 chars |
+| Habitación | number select (1-20) | requerido, solo muestra habitaciones libres |
+| Fecha de entrada | date | requerido, no puede ser futura |
+| Día de pago | number (1-28) | requerido |
+| Monto mensual | number | requerido, > 0 |
+
+**Comportamiento:**
+- Si viene con `?habitacion=N` en la URL → el campo habitación se pre-llena y deshabilita
+- Al enviar: `POST /api/arrendatarios`
+- Error si habitación ocupada (RN-001, CB-007): mostrar mensaje "Habitación ocupada. Da de baja al arrendatario actual primero."
+- Éxito: redirigir a `/` con toast "Arrendatario registrado"
+
+**Componentes usados:** `<ArrendatarioForm>`
+
+---
+
+### 2.3 `/arrendatarios/[id]` — Detalle arrendatario
+
+**BRD:** PR-008, CE-005, AL-006
+
+**Descripción:** Vista completa de un arrendatario. Es la pantalla que el admin muestra al arrendatario cuando pide información.
+
+**Secciones:**
+
+**A — Cabecera**
+- Nombre, habitación, estado (activo/baja), badge semáforo mes actual
+
+**B — Datos de pago**
+- Fecha de entrada original (inmutable, con nota "Inmutable")
+- Fecha de pago vigente (resaltado si hay prórroga activa)
+- Monto mensual actual
+- Días restantes / días vencido
+
+**C — Estado penalización** (solo si existe)
+- Monto deuda penalización
+- Estado: pagada / pendiente
+- Botón "Registrar pago penalización"
+
+**D — Historial de pagos** (tabla)
+| Mes | Año | Total abonado | Estado | Acciones |
+|-----|-----|--------------|--------|---------|
+| Mayo | 2026 | $150.000 | 🟢 | Editar |
+| Abril | 2026 | $80.000 | 🟡 | Editar |
+
+- Botón "Registrar abono" → abre modal `<PagoForm>`
+- Abonos del mes expandibles: mostrar fecha y monto de cada abono
+
+**E — Prórrogas activas** (si hay)
+- Tipo, nueva fecha, mes afectado (si temporal)
+
+**F — Acciones**
+- Botón "Registrar prórroga" → abre modal `<ProrrogaForm>`
+- Botón "Cambiar habitación" → abre modal `<CambioHabitacionForm>`
+- Botón "Dar de baja" → confirmación → `PUT /api/arrendatarios/[id]` con `estado: 'baja'`
+
+**Datos que necesita:**
+```ts
+// GET /api/arrendatarios/[id] → ArrendatarioDetalle
+type ArrendatarioDetalle = {
+  id: number
+  nombre: string
+  telefono: string
+  habitacion: number
+  fechaEntrada: string      // ISO date
+  fechaPagoOrig: number     // día original
+  fechaPagoVig: number      // día vigente
+  monto: number
+  estado: 'activo' | 'baja'
+  estadoPagoMesActual: 'pagado' | 'parcial' | 'impago' | 'vencido'
+  diasRestantes: number
+  pagosPorMes: {
+    mes: number
+    anio: number
+    abonos: { id: number; monto: number; fechaAbono: string }[]
+    totalAbonado: number
+    estadoPago: 'pagado' | 'parcial' | 'impago'
+  }[]
+  prorrogaActiva?: {
+    tipo: 'temporal' | 'permanente'
+    nuevaFechaPago: number
+    mes?: number
+    anio?: number
+  }
+  deudaPenalizacion?: {
+    monto: number
+    pagada: boolean
+  }
+}
+```
+
+**Componentes usados:** `<ArrendatarioDetalle>`, `<SemaforoEstado>`, `<PagoForm>` (modal), `<ProrrogaForm>` (modal), `<CambioHabitacionForm>` (modal)
+
+---
+
+### 2.4 `/arrendatarios/[id]/editar` — Editar arrendatario
+
+**BRD:** PR-ALT-004, RN-008, RN-010
+
+**Descripción:** Formulario de edición. Solo algunos campos son editables.
+
+**Campos editables:**
+| Campo | Editable | Restricción |
+|-------|---------|-------------|
+| Nombre | ✅ | — |
+| Teléfono | ✅ | — |
+| Habitación | ✅ | Solo libres disponibles (RN-010) |
+| Monto mensual | ✅ | Aplica desde mes actual (RN-008) |
+| Fecha de entrada | ❌ | Inmutable (RN-002) |
+| Día de pago original | ❌ | Inmutable (RN-002) |
+
+- Monto: mostrar nota "El nuevo monto aplica desde este mes. El historial previo conserva los montos originales."
+- Habitación: si cambia → validar que destino esté libre (CB-007)
+- Al guardar: `PUT /api/arrendatarios/[id]`
+
+---
+
+### 2.5 `/pagos` — Registro rápido de pagos
+
+**BRD:** PR-002, PR-ALT-001, RN-011, RN-012
+
+**Descripción:** Página alternativa para registrar pagos sin entrar al detalle. Útil cuando hay varios arrendatarios pagando el mismo día.
+
+**Layout:**
+- Select de arrendatario activo (ordenado por fecha de pago vigente)
+- Formulario de abono inline
+- Lista de últimos 5 pagos registrados hoy
+
+**Componentes usados:** `<PagoForm>` (versión inline, no modal)
+
+---
+
+### 2.6 `/prorrogas` — Gestión de prórrogas
+
+**BRD:** PR-003, PR-ALT-002, PR-ALT-003, RN-004, RN-005, RN-006
+
+**Descripción:** Listado de arrendatarios activos con acceso rápido a registrar prórrogas.
+
+**Layout:**
+- Tabla: nombre, habitación, fecha pago vigente, prórroga activa (sí/no), acción
+- Botón "Nueva prórroga" por fila → abre modal `<ProrrogaForm>`
+
+---
+
+### 2.7 `/recaudacion` — Dashboard financiero
+
+**BRD:** PR-006, CE-004, DA-014, DA-015, DA-016, CA-006
+
+**Descripción:** Resumen financiero del año y desglose por mes.
+
+**Layout:**
+
+**A — Resumen anual** (tarjetas grandes)
+- Total recaudado en el año actual: `$X.XXX.XXX`
+- Pendiente por recaudar este mes: `$XXX.XXX`
+
+**B — Desglose mensual** (tabla o cards por mes)
+| Mes | Recaudado | Pendiente | % |
+|-----|---------|----------|---|
+| Enero | $1.200.000 | $0 | 🟢 100% |
+| Mayo | $900.000 | $300.000 | 🟡 75% |
+
+- Solo muestra meses desde enero del año actual hasta el mes vigente
+- Clic en mes → expande detalle por arrendatario
+
+**Datos que necesita:**
+```ts
+// GET /api/recaudacion?anio=2026 → ResumenRecaudacion
+type ResumenRecaudacion = {
+  anio: number
+  totalAnual: number
+  meses: {
+    mes: number          // 1-12
+    recaudado: number
+    pendiente: number
+    porcentaje: number   // 0-100
+    detalle: {
+      arrendatarioId: number
+      nombre: string
+      habitacion: number
+      monto: number       // monto acordado ese mes
+      abonado: number
+      estado: 'pagado' | 'parcial' | 'impago'
+    }[]
+  }[]
+}
+```
+
+**Componentes usados:** `<RecaudacionDashboard>`, `<MesCard>`, `<SemaforoEstado>`
+
+---
+
+## 3. Componentes UI
+
+### 3.1 `<HabitacionGrid>`
+
+```ts
+// components/habitaciones/HabitacionGrid.tsx
+type Props = {
+  habitaciones: HabitacionVista[]  // siempre 20 items
+}
+```
+- Server Component — renderiza en servidor
+- Renderiza 20 `<HabitacionCard>` en grid
+
+---
+
+### 3.2 `<HabitacionCard>`
+
+```ts
+// components/habitaciones/HabitacionCard.tsx
+type Props = {
+  habitacion: HabitacionVista
+}
+```
+- Client Component (necesita `onClick` para navegación)
+- Altura fija: `h-24` en móvil
+- Fondo según estado: verde/amarillo/rojo/gris (libre)
+- Muestra: número (grande, bold), nombre (truncado), badge días
+
+---
+
+### 3.3 `<SemaforoEstado>`
+
+```ts
+// components/pagos/SemaforoEstado.tsx
+type Props = {
+  estado: 'pagado' | 'parcial' | 'impago' | 'vencido' | 'libre'
+  size?: 'sm' | 'md' | 'lg'   // default: 'md'
+  showLabel?: boolean          // default: false
+}
+```
+- Colores: verde/amarillo/rojo/gris
+- Variante `size='sm'`: solo círculo de color (para tabla)
+- Variante `size='lg'`: círculo + texto descriptivo
+
+---
+
+### 3.4 `<ArrendatarioForm>`
+
+```ts
+// components/arrendatarios/ArrendatarioForm.tsx
+type Props = {
+  habitacionPreseleccionada?: number
+  habitacionesLibres: number[]
+  onSuccess: (id: number) => void
+}
+```
+- Client Component
+- Manejo de errores inline (no toast) para errores de campo
+- Toast para errores de servidor
+
+---
+
+### 3.5 `<PagoForm>`
+
+```ts
+// components/pagos/PagoForm.tsx
+type Props = {
+  arrendatarioId: number
+  mesActual: { mes: number; anio: number }
+  montoEsperado: number
+  totalAbonado: number    // para mostrar saldo pendiente
+  onSuccess: () => void
+  onCancel: () => void
+  variant?: 'modal' | 'inline'  // default: 'modal'
+}
+```
+**Campos:**
+- Mes al que aplica (select, no puede ser futuro — RN-011)
+- Monto del abono (number, > 0)
+- Fecha del abono (date, permite retroactiva — RN-012, default: hoy)
+
+**Validaciones:**
+- Mes futuro → error "No se pueden registrar pagos de meses futuros"
+- Monto > pendiente → warning "El monto supera lo pendiente. ¿Deseas registrarlo igual?" (no bloquea)
+
+---
+
+### 3.6 `<ProrrogaForm>`
+
+```ts
+// components/prorrogas/ProrrogaForm.tsx
+type Props = {
+  arrendatarioId: number
+  arrendatario: {
+    nombre: string
+    fechaEntrada: string
+    fechaPagoOrig: number
+    monto: number
+  }
+  onSuccess: () => void
+  onCancel: () => void
+}
+```
+**Campos:**
+- Tipo: radio "Temporal (este mes)" / "Permanente (nueva fecha estable)"
+- Nueva fecha de pago: number (1-28)
+- Si temporal: mes y año afectado (default: mes actual)
+
+**Lógica de penalización (solo permanente):**
+- Calcular automáticamente: `monto ÷ 30 × días desde fechaEntrada`
+- Mostrar preview: "Penalización calculada: $12.500 (10 días × $1.250/día)"
+- El campo es de solo lectura (calculado en frontend, confirmado en backend)
+
+**POST /api/prorrogas:**
+```ts
+{
+  arrendatarioId: number
+  tipo: 'temporal' | 'permanente'
+  nuevaFechaPago: number
+  mes?: number       // solo temporal
+  anio?: number      // solo temporal
+}
+```
+Backend calcula y persiste `deudaPenalizacion`.
+
+---
+
+### 3.7 `<CambioHabitacionForm>`
+
+```ts
+// components/arrendatarios/CambioHabitacionForm.tsx
+type Props = {
+  arrendatarioId: number
+  habitacionActual: number
+  habitacionesLibres: number[]
+  onSuccess: () => void
+  onCancel: () => void
+}
+```
+**Campos:**
+- Nueva habitación (select, solo libres — RN-010)
+- Nuevo monto mensual (number, aplica desde este mes — RN-008)
+
+**PUT /api/arrendatarios/[id]/habitacion:**
+```ts
+{ nuevaHabitacion: number; nuevoMonto: number }
+```
+
+---
+
+### 3.8 `<Modal>`
+
+```ts
+// components/ui/Modal.tsx
+type Props = {
+  isOpen: boolean
+  onClose: () => void
+  title: string
+  children: React.ReactNode
+}
+```
+- Overlay oscuro, cierra con Esc y click fuera
+- Animación: `transition-opacity`
+
+---
+
+### 3.9 `<Toast>`
+
+```ts
+// components/ui/Toast.tsx
+type Props = {
+  message: string
+  type: 'success' | 'error' | 'warning'
+  duration?: number  // ms, default: 3000
+}
+```
+- Posición: bottom-center en móvil
+- Auto-desaparece
+
+---
+
+## 4. API endpoints
+
+### Convención de respuestas
+
+```ts
+// Éxito
+{ data: T }
+
+// Error
+{ error: string; code?: string }
+```
+
+Códigos HTTP: `200 OK`, `201 Created`, `400 Bad Request`, `404 Not Found`, `409 Conflict` (habitación ocupada), `422 Unprocessable Entity` (validación negocio)
+
+---
+
+### 4.1 `GET /api/habitaciones`
+
+**BRD:** PR-007
+
+Retorna estado de las 20 habitaciones para la vista general.
+
+```ts
+// Response: HabitacionVista[]
+// Lógica:
+// 1. Buscar arrendatarios activos
+// 2. Para cada habitación 1-20:
+//    - Si hay arrendatario activo: calcular estadoPago del mes actual
+//    - Si no hay arrendatario: { numero, estado: 'libre' }
+// 3. Siempre retorna array de 20 items
+```
+
+---
+
+### 4.2 `GET /api/arrendatarios`
+
+Lista arrendatarios activos (para selects y listas).
+
+```ts
+// Query params: ?estado=activo|baja|all (default: activo)
+// Response: { id, nombre, habitacion, fechaPagoVig, estadoPago }[]
+```
+
+---
+
+### 4.3 `POST /api/arrendatarios`
+
+**BRD:** PR-001, RN-001, RN-015
+
+```ts
+// Body
+{
+  nombre: string
+  telefono: string
+  habitacion: number
+  fechaEntrada: string         // ISO date
+  fechaPagoOrig: number        // día 1-28
+  monto: number
+  primerPagoMonto?: number     // RN-015: si > 0, se registra como primer Pago
+}
+// Validaciones:
+// - habitacion no ocupada (RN-001) → 409 si ocupada
+// - fechaEntrada no futura
+// - fechaPagoOrig entre 1 y 28
+// Nota: fechaPagoVig = fechaPagoOrig al crear
+// Si primerPagoMonto > 0: se crea un Pago en transacción atómica
+//   con mes/anio = mes/anio de fechaEntrada
+// Response: { data: { id } }
+```
+
+---
+
+### 4.4 `GET /api/arrendatarios/[id]`
+
+**BRD:** PR-008
+
+Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
+
+```ts
+// Lógica:
+// 1. Fetch arrendatario + pagos + prorrogas
+// 2. Agrupar pagos por mes/año
+// 3. Calcular estadoPago por mes (lib/negocio/semaforo.ts)
+// 4. Calcular diasRestantes (lib/negocio/semaforo.ts)
+// 5. Detectar prorrogaActiva del mes actual
+// 6. Detectar deudaPenalizacion no pagada
+```
+
+---
+
+### 4.5 `PUT /api/arrendatarios/[id]`
+
+**BRD:** PR-004, PR-ALT-004, RN-008, RN-010
+
+```ts
+// Body (todos opcionales, solo lo que cambia)
+{
+  nombre?: string
+  telefono?: string
+  habitacion?: number   // validar libre (RN-010)
+  monto?: number        // aplica desde este mes (RN-008)
+  estado?: 'baja'       // dar de baja
+}
+// Si cambia habitacion → verificar que destino esté libre
+// Si estado='baja' → habitacion queda disponible
+```
+
+---
+
+### 4.6 `POST /api/pagos`
+
+**BRD:** PR-002, RN-011, RN-012, RN-013
+
+```ts
+// Body
+{
+  arrendatarioId: number
+  mes: number
+  anio: number
+  monto: number
+  fechaAbono: string   // ISO date
+}
+// Validaciones:
+// - mes/anio no puede ser futuro (RN-011) → 422
+// - monto > 0
+// Response: { data: { id } }
+```
+
+---
+
+### 4.7 `PUT /api/pagos/[id]`
+
+**BRD:** RN-013 (solo editar, no eliminar)
+
+```ts
+// Body
+{
+  monto?: number
+  fechaAbono?: string
+}
+// No se permite DELETE (RN-013)
+```
+
+---
+
+### 4.7.bis `PATCH /api/prorrogas/[id]/pagar`
+
+**BRD:** RN-004 actualizada, RN-016 | SPEC §3.x
+
+Marca la penalización de una prórroga permanente como pagada. Irreversible.
+
+```ts
+// Sin body
+// Validaciones:
+// - prórroga existe → 404 si no
+// - prorroga.tipo === "permanente" → 400 si no
+// - prorroga.penalizacionPagada === false → 409 si ya pagada (RN-016)
+// Actualiza: prorroga.penalizacionPagada = true
+// Response: { data: { id } }
+```
+
+### 4.8 `POST /api/prorrogas`
+
+**BRD:** PR-003, RN-004, RN-005, PR-ALT-002, PR-ALT-003
+
+```ts
+// Body
+{
+  arrendatarioId: number
+  tipo: 'temporal' | 'permanente'
+  nuevaFechaPago: number
+  mes?: number
+  anio?: number
+}
+// Lógica backend:
+// 1. Si permanente:
+//    a. Calcular penalización: lib/negocio/penalizacion.ts
+//    b. Persistir deudaPenalizacion en Prorroga
+//    c. Actualizar fechaPagoVig en Arrendatario
+// 2. Si temporal:
+//    a. No actualiza fechaPagoVig
+//    b. Solo registra la prórroga para ese mes
+// Response: { data: { id, deudaPenalizacion? } }
+```
+
+---
+
+### 4.9 `GET /api/recaudacion`
+
+**BRD:** PR-006, DA-014, DA-015, DA-016
+
+```ts
+// Query: ?anio=2026 (default: año actual)
+// Response: ResumenRecaudacion (ver sección 2.7)
+// Lógica:
+// 1. Para cada mes (1 a mes actual):
+//    a. Obtener arrendatarios activos ese mes
+//    b. Sumar abonos registrados
+//    c. Calcular pendiente = sum(montos) - sum(abonos)
+// 2. Total anual = suma de todos los meses
+```
+
+---
+
+### 4.10 `POST /api/alertas` (manual)
+
+**BRD:** AL-005
+
+```ts
+// Body
+{
+  arrendatarioId: number
+  tipo: 'cobro' | 'admin'
+}
+// Envía alerta WhatsApp manualmente
+// Usa lib/alertas/whatsapp.ts
+```
+
+---
+
+### 4.11 `GET /api/alertas/cron`
+
+**BRD:** PR-005, RN-009, CA-001, CB-003
+
+Endpoint que ejecuta Vercel Cron diariamente a las 9:00 AM.
+
+```ts
+// Sin body — lo llama Vercel Cron
+// Lógica:
+// 1. Obtener fecha de mañana
+// 2. Buscar arrendatarios con fechaPagoVig = día de mañana
+// 3. Para cada uno: enviar alerta a arrendatario + admin (RN-014: por separado)
+// 4. Detectar fin de mes sin pago (CB-003):
+//    - Si hoy es último día del mes
+//    - y hay arrendatarios sin pago ni prórroga registrada
+//    - → alerta al admin
+// Response: { enviadas: number, errores: number }
+```
+
+**Configuración Vercel Cron** (`vercel.json`):
+```json
+{
+  "crons": [{
+    "path": "/api/alertas/cron",
+    "schedule": "0 12 * * *"
+  }]
+}
+```
+*(12:00 UTC = 9:00 AM Chile hora de invierno)*
+
+---
+
+## 5. Lógica de negocio (lib/)
+
+### 5.1 `lib/negocio/semaforo.ts`
+
+```ts
+// BRD: DA-010, RN-009
+
+// Calcula estado de pago de un arrendatario en un mes dado
+calcularEstadoPago(
+  totalAbonado: number,
+  montoEsperado: number,
+  fechaPagoVig: number,   // día del mes
+  mes: number,
+  anio: number,
+  hoy: Date = new Date()
+): 'pagado' | 'parcial' | 'impago' | 'vencido'
+// Lógica:
+// - pagado:  totalAbonado >= montoEsperado
+// - parcial: 0 < totalAbonado < montoEsperado
+// - impago:  totalAbonado === 0 y fecha de pago AÚN no vencida
+// - vencido: totalAbonado === 0 y fecha de pago YA pasó
+
+// Calcula días restantes hasta fecha de pago
+calcularDiasRestantes(
+  fechaPagoVig: number,
+  mes: number,
+  anio: number,
+  hoy: Date = new Date()
+): number
+// Positivo = días hasta el pago
+// Negativo = días de vencimiento
+```
+
+---
+
+### 5.2 `lib/negocio/penalizacion.ts`
+
+```ts
+// BRD: RN-004, RN-005
+
+// Calcula monto de penalización: monto/30 × días de atraso
+calcularPenalizacion(montoMensual: number, diasAtraso: number): number
+
+// Ancla del calendario actual (Date completo):
+// - nuevaFechaPago de la última prórroga permanente pagada, o
+// - primer vencimiento derivado de fechaEntrada + fechaPagoOrig.
+// Las prórrogas temporales NO afectan el ancla.
+obtenerFechaAncla(
+  fechaEntrada: Date,
+  fechaPagoOrig: number,
+  prorrogas: Array<{
+    tipo: string;
+    penalizacionPagada: boolean;
+    nuevaFechaPago: Date;
+    createdAt: Date;
+  }>
+): Date
+
+// Avanza el ancla mes a mes (ajustando fin de mes) hasta superar "hoy".
+proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date
+
+// Días de atraso = max(0, fechaNueva - próxima fecha esperada).
+calcularDiasPenalizacion(ancla: Date, nuevaFechaPago: Date, hoy: Date): number
+
+// Auxiliares: sumarUnMesAjustado(date), primerVencimientoDesde(fechaEntrada, dia)
+```
+
+---
+
+### 5.3 `lib/negocio/prorroga.ts`
+
+```ts
+// BRD: RN-005, RN-009
+
+// Retorna la fecha de pago vigente para un mes/año dado
+// Considera si hay prórroga temporal activa ese mes
+// nuevaFechaPago en Prorroga es Date completo; aquí se usa .getDate()
+obtenerFechaPagoVigente(
+  fechaPagoOrig: number,
+  prorroga: { tipo: TipoProrroga; nuevaFechaPago: Date; mes?: number; anio?: number } | null,
+  mesActual: number,
+  anioActual: number
+): number
+
+// Verifica si un mes/año es futuro respecto a hoy
+esMesFuturo(mes: number, anio: number, hoy?: Date): boolean
+```
+
+---
+
+### 5.4 `lib/negocio/recaudacion.ts`
+
+```ts
+// BRD: DA-014, DA-015, DA-016
+
+// Calcula resumen de recaudación para un año
+calcularRecaudacion(
+  arrendatarios: ArrendatarioConPagos[],
+  anio: number,
+  mesActual: number
+): ResumenRecaudacion
+```
+
+---
+
+### 5.5 `lib/alertas/whatsapp.ts`
+
+```ts
+// BRD: AL-005, RN-009, RN-014
+
+// Envía mensaje WhatsApp vía Meta API
+enviarAlertaWhatsApp(
+  telefono: string,
+  mensaje: string
+): Promise<{ success: boolean; error?: string }>
+
+// Genera texto de alerta para arrendatario
+generarMensajeArrendatario(
+  nombre: string,
+  monto: number,
+  fechaPago: number,
+  mes: number
+): string
+// Ejemplo: "Hola Pedro, te recordamos que tu arriendo de $150.000 vence mañana día 15."
+
+// Genera texto de alerta para administrador
+generarMensajeAdmin(
+  nombre: string,
+  habitacion: number,
+  monto: number,
+  fechaPago: number
+): string
+// Ejemplo: "Cobro mañana: Pedro Soto (Hab. 7) - $150.000 - día 15."
+```
+
+---
+
+### 5.6 `lib/db.ts`
+
+```ts
+// Singleton Prisma Client (evitar múltiples instancias en dev)
+import { PrismaClient } from '@prisma/client'
+
+const globalForPrisma = globalThis as unknown as { prisma: PrismaClient }
+export const prisma = globalForPrisma.prisma ?? new PrismaClient()
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
+```
+
+---
+
+## 6. Cron de alertas
+
+**BRD:** AL-005, PR-005, RN-009, CA-001, CB-003, CA-004
+
+**Configuración:** Vercel Cron Job → `GET /api/alertas/cron` cada día a las 9:00 AM hora Chile.
+
+**Flujo completo del cron:**
+
+```
+1. Obtener fecha de mañana (tomorrow)
+2. Buscar arrendatarios activos con fechaPagoVig = tomorrow.getDate()
+3. Para cada arrendatario encontrado:
+   a. Verificar si tiene prórroga temporal activa este mes
+      - Si sí: usar fecha de prórroga para el check
+   b. Enviar WhatsApp al arrendatario (RN-014: individual)
+   c. Enviar WhatsApp al admin (RN-014: individual)
+4. Si hoy es último día del mes:
+   a. Buscar arrendatarios activos sin pagos en el mes actual
+   b. Buscar arrendatarios sin prórroga registrada en el mes actual
+   c. Para cada uno: enviar alerta al admin (CB-003, CA-004)
+5. Registrar en logs: { enviadas, errores, timestamp }
+```
+
+**Requiere en `.env`:**
+```
+WHATSAPP_TOKEN=<token meta api>
+WHATSAPP_PHONE_ID=<phone id>
+ADMIN_PHONE=<número admin con código país, ej: 56912345678>
+```
+
+---
+
+## 7. Flujos completos
+
+### 7.1 Registrar arrendatario nuevo
+
+```
+Admin toca habitación libre en grilla
+  → Navega a /arrendatarios/nuevo?habitacion=7
+  → Formulario con habitación pre-llenada
+  → Admin completa: nombre, teléfono, fecha entrada, día pago, monto
+  → POST /api/arrendatarios
+  → Backend: valida habitación libre, crea registro
+  → Éxito: redirect a /, toast "Arrendatario registrado"
+  → Habitación 7 aparece en color según estado
+```
+
+### 7.2 Registrar abono parcial
+
+```
+Admin toca habitación en grilla (🟡 o 🔴)
+  → Navega a /arrendatarios/7
+  → Ve historial: mayo 2026 — $0 de $150.000 — 🔴
+  → Toca "Registrar abono"
+  → Modal <PagoForm>: mes=Mayo, monto=80000, fecha=hoy
+  → POST /api/pagos
+  → Modal cierra, página recarga
+  → Mayo 2026 → 🟡 $80.000 de $150.000
+```
+
+### 7.3 Prórroga permanente
+
+```
+Admin abre /arrendatarios/[id]
+  → Toca "Registrar prórroga"
+  → Modal <ProrrogaForm>
+  → Selecciona "Permanente"
+  → Ingresa nueva fecha: 15
+  → Frontend muestra: "Penalización calculada: $8.333 (7 días × $1.190/día)"
+  → Confirma
+  → POST /api/prorrogas { tipo: 'permanente', nuevaFechaPago: 15 }
+  → Backend: calcula penalización, actualiza fechaPagoVig, crea Prorroga
+  → Detalle recarga: fecha vigente = 15, deuda = $8.333
+```
+
+### 7.4 Dar de baja
+
+```
+Admin abre /arrendatarios/[id]
+  → Toca "Dar de baja"
+  → Confirmación: "¿Confirmas que Pedro Soto se va? La habitación quedará disponible."
+  → Confirma
+  → PUT /api/arrendatarios/[id] { estado: 'baja' }
+  → Redirect a /
+  → Habitación aparece como libre (⚪)
+```
+
+---
+
+## 8. Estados de UI y errores
+
+### Estados de carga
+- Skeleton loader en grilla de habitaciones (20 rectangulos grises pulsantes)
+- Spinner en botones de formulario mientras se envía
+- Deshabilitar botón submit durante envío (evitar doble submit)
+
+### Mensajes de error por regla de negocio
+
+| Regla | Mensaje al usuario |
+|-------|-------------------|
+| RN-001 / CB-007 | "La habitación N está ocupada. Da de baja al arrendatario actual primero." |
+| RN-002 | Campo fecha de entrada deshabilitado + tooltip "La fecha de entrada no se puede modificar" |
+| RN-011 / CB-002 | "No se pueden registrar pagos de meses futuros" |
+| RN-013 / CB-006 | No hay botón eliminar. Tooltip en ícono de info: "Los pagos no se pueden eliminar, solo editar" |
+| CB-007 (cambio habitación) | "La habitación N está ocupada" |
+
+### Estados vacíos
+- Grilla sin arrendatarios: "No hay arrendatarios registrados. Toca una habitación para agregar el primero."
+- Historial sin pagos: "Sin pagos registrados este mes."
+
+---
+
+## 9. Orden de implementación
+
+Orden recomendado para construir de adentro hacia afuera, validando en Vercel en cada paso:
+
+| # | Tarea | BRD | Entregable verificable |
+|---|-------|-----|----------------------|
+| 1 | `lib/db.ts` + Prisma Client | — | `npx prisma studio` muestra tablas |
+| 2 | `GET /api/habitaciones` | PR-007 | JSON con 20 habitaciones |
+| 3 | `<HabitacionGrid>` + `<HabitacionCard>` + `/` | CE-001 | Grilla visible en browser |
+| 4 | `POST /api/arrendatarios` + `<ArrendatarioForm>` + `/arrendatarios/nuevo` | PR-001 | Crear arrendatario, aparece en grilla |
+| 5 | `GET /api/arrendatarios/[id]` + `/arrendatarios/[id]` | PR-008 | Ver detalle completo |
+| 6 | `POST /api/pagos` + `<PagoForm>` | PR-002 | Registrar abono, semáforo cambia |
+| 7 | `PUT /api/arrendatarios/[id]` (baja + editar) | PR-004 | Dar de baja, habitación queda libre |
+| 8 | `POST /api/prorrogas` + `<ProrrogaForm>` | PR-003 | Prórroga temporal y permanente |
+| 9 | `GET /api/recaudacion` + `/recaudacion` | PR-006 | Dashboard con totales |
+| 10 | `vercel.json` cron + `GET /api/alertas/cron` | AL-005 | WhatsApp llega 1 día antes |
+| 11 | `PUT /api/pagos/[id]` + editar pago en UI | RN-013 | Editar pago existente |
+| 12 | `/arrendatarios/[id]/editar` + cambio habitación | PR-ALT-004 | Cambio habitación con historial |
+| 13 | `/pagos` (página rápida) | PR-002 | Registro rápido multi-arrendatario |
+| 14 | `/prorrogas` (lista) | PR-003 | Vista consolidada de prórrogas |
+
+---
+
+*Spec generado el 2026-05-16. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*

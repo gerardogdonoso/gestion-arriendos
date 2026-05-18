@@ -69,7 +69,7 @@
 - `[RN-001]` Una habitación solo puede tener un arrendatario activo a la vez
 - `[RN-002]` La fecha de entrada original no se modifica bajo ninguna circunstancia, ni con prórroga temporal ni permanente
 - `[RN-003]` La fecha de salida se calcula siempre desde la fecha de entrada original
-- `[RN-004]` Penalización: `monto mensual ÷ 30 × días corridos desde fecha de entrada original`
+- `[RN-004]` Penalización por prórroga permanente: `monto mensual ÷ 30 × días de atraso`. Los **días de atraso** son la diferencia, en días, entre la **nueva fecha de pago** (fecha completa) y la **próxima fecha de pago esperada** según el ancla del calendario. Si el resultado es ≤ 0, la multa es $0 (la nueva fecha es igual o anterior a la esperada). El **ancla** es la `nuevaFechaPago` de la última prórroga permanente con `penalizacionPagada = true`; si no existe ninguna, el ancla se deriva de `fechaEntrada` + `fechaPagoOrig` (primer vencimiento en o después de la entrada). La `fechaEntrada` pasa a ser dato puramente histórico una vez que existe al menos una prórroga permanente pagada. Las prórrogas temporales no afectan el ancla.
 - `[RN-005]` La penalización aplica solo al registrar prórroga permanente, no en temporal
 - `[RN-006]` Penalización y pago mensual son registros independientes — la deuda no bloquea ni incrementa el pago mensual
 - `[RN-007]` El historial de pagos pertenece al arrendatario — viaja con él si cambia de habitación
@@ -80,6 +80,8 @@
 - `[RN-012]` Los pagos pueden registrarse con fecha retroactiva
 - `[RN-013]` Los pagos no se pueden eliminar, solo editar
 - `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan
+- `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
+- `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
 
 ---
 
@@ -104,7 +106,7 @@
 ### Prórrogas
 
 - `[DA-011]` Tipo: temporal o permanente
-- `[DA-012]` Nueva fecha de pago
+- `[DA-012]` Nueva fecha de pago (fecha calendario completa, DateTime)
 - `[DA-013]` Deuda de penalización calculada (si es permanente)
 
 ### Recaudación

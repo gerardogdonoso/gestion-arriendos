@@ -8,6 +8,13 @@ import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semafor
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
+import AbonoItem from "@/components/pagos/AbonoItem";
+import CambioHabitacionButton from "@/components/arrendatarios/CambioHabitacionButton";
+import PagarPenalizacionButton from "@/components/prorrogas/PagarPenalizacionButton";
+import {
+  obtenerFechaAncla,
+  calcularDiasPenalizacion,
+} from "@/lib/negocio/penalizacion";
 
 const MESES = [
   "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -43,7 +50,7 @@ export default async function ArrendatarioDetallePage({
     ) ?? null;
 
   const fechaPagoVigHoy = obtenerFechaPagoVigente(
-    arrendatario.fechaPagoVig,
+    arrendatario.fechaPagoOrig,
     prorrogaActiva
       ? {
           tipo: prorrogaActiva.tipo as "temporal" | "permanente",
@@ -76,6 +83,39 @@ export default async function ArrendatarioDetallePage({
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
   );
 
+  // Días de atraso correspondientes a la deuda pendiente.
+  // El ancla se calcula con las prórrogas ANTERIORES a la deuda pendiente.
+  let diasPenalizacion: number | null = null;
+  if (deudaPendiente) {
+    const prorrogasAnteriores = arrendatario.prorrogas.filter(
+      (p) => p.createdAt < deudaPendiente.createdAt
+    );
+    const ancla = obtenerFechaAncla(
+      new Date(arrendatario.fechaEntrada),
+      arrendatario.fechaPagoOrig,
+      prorrogasAnteriores
+    );
+    diasPenalizacion = calcularDiasPenalizacion(
+      ancla,
+      deudaPendiente.nuevaFechaPago,
+      new Date(deudaPendiente.createdAt)
+    );
+  }
+
+  const tienePermanentePagada = arrendatario.prorrogas.some(
+    (p) => p.tipo === "permanente" && p.penalizacionPagada
+  );
+
+  // Habitaciones libres (para cambio de habitación) — excluyendo la actual
+  const ocupadas = await prisma.arrendatario.findMany({
+    where: { estado: "activo", id: { not: arrendatario.id } },
+    select: { habitacion: true },
+  });
+  const ocupadasSet = new Set(ocupadas.map((a) => a.habitacion));
+  const habitacionesLibres = Array.from({ length: 20 }, (_, i) => i + 1).filter(
+    (n) => !ocupadasSet.has(n) && n !== arrendatario.habitacion
+  );
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
@@ -103,7 +143,9 @@ export default async function ArrendatarioDetallePage({
               <p className="text-gray-500">Fecha entrada</p>
               <p className="font-medium text-xs">
                 {new Date(arrendatario.fechaEntrada).toLocaleDateString("es-CL")}
-                <span className="text-gray-400 ml-1">(inmutable)</span>
+                <span className="text-gray-400 ml-1">
+                  ({tienePermanentePagada ? "histórica" : "inmutable"})
+                </span>
               </p>
             </div>
             <div>
@@ -136,11 +178,24 @@ export default async function ArrendatarioDetallePage({
 
         {/* Deuda penalización */}
         {deudaPendiente && (
-          <div className="bg-orange-50 border border-orange-200 rounded-xl p-4">
-            <h2 className="font-semibold text-orange-800 mb-1">Deuda penalización</h2>
-            <p className="text-sm text-orange-700">
-              ${(deudaPendiente.deudaPenalizacion ?? 0).toLocaleString("es-CL")} pendiente de pago
-            </p>
+          <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 space-y-3">
+            <div>
+              <h2 className="font-semibold text-orange-800 mb-1">Deuda penalización</h2>
+              <p className="text-2xl font-bold text-orange-900">
+                ${(deudaPendiente.deudaPenalizacion ?? 0).toLocaleString("es-CL")}
+              </p>
+              <p className="text-xs text-orange-700 mt-1">
+                Corresponde a <strong>{diasPenalizacion} días de atraso</strong>
+                {" · "}
+                Prórroga del {new Date(deudaPendiente.createdAt).toLocaleDateString("es-CL")}
+                {" · "}
+                Nueva fecha: {new Date(deudaPendiente.nuevaFechaPago).toLocaleDateString("es-CL")}
+              </p>
+            </div>
+            <PagarPenalizacionButton
+              prorrogaId={deudaPendiente.id}
+              monto={deudaPendiente.deudaPenalizacion ?? 0}
+            />
           </div>
         )}
 
@@ -186,10 +241,16 @@ export default async function ArrendatarioDetallePage({
                     </div>
                     <div className="space-y-1">
                       {entry.abonos.map((abono) => (
-                        <div key={abono.id} className="flex justify-between text-xs text-gray-500 pl-2">
-                          <span>{new Date(abono.fechaAbono).toLocaleDateString("es-CL")}</span>
-                          <span>${abono.monto.toLocaleString("es-CL")}</span>
-                        </div>
+                        <AbonoItem
+                          key={abono.id}
+                          pago={{
+                            id: abono.id,
+                            monto: abono.monto,
+                            fechaAbono: abono.fechaAbono.toISOString(),
+                            mes: entry.mes,
+                            anio: entry.anio,
+                          }}
+                        />
                       ))}
                     </div>
                   </div>
@@ -199,9 +260,17 @@ export default async function ArrendatarioDetallePage({
           )}
         </div>
 
-        {/* Dar de baja */}
+        {/* Acciones avanzadas */}
         {arrendatario.estado === "activo" && (
-          <BajaButton arrendatarioId={arrendatario.id} nombre={arrendatario.nombre} />
+          <>
+            <CambioHabitacionButton
+              arrendatarioId={arrendatario.id}
+              habitacionActual={arrendatario.habitacion}
+              montoActual={arrendatario.monto}
+              habitacionesLibres={habitacionesLibres}
+            />
+            <BajaButton arrendatarioId={arrendatario.id} nombre={arrendatario.nombre} />
+          </>
         )}
         {arrendatario.estado === "baja" && (
           <div className="bg-gray-100 rounded-xl p-4 text-sm text-gray-500 text-center">
