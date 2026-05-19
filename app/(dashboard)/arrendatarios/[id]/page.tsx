@@ -147,7 +147,15 @@ export default async function ArrendatarioDetallePage({
 
         {/* Datos de pago */}
         <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
-          <h2 className="font-semibold text-gray-800">Datos de pago</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-gray-800">Datos de pago</h2>
+            <Link
+              href={`/arrendatarios/${arrendatario.id}/editar-pago`}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700"
+            >
+              Editar
+            </Link>
+          </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <p className="text-gray-500">Habitación</p>
