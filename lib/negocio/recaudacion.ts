@@ -7,10 +7,18 @@ import { prisma } from "@/lib/db";
 export type DetalleArrendatario = {
   arrendatarioId: number;
   nombre: string;
+  piso: number;
   habitacion: number;
   monto: number;
   abonado: number;
   estado: "pagado" | "parcial" | "impago";
+};
+
+// Orden de prioridad para mostrar el detalle: pendientes primero.
+const PRIORIDAD_ESTADO: Record<DetalleArrendatario["estado"], number> = {
+  impago: 0,
+  parcial: 1,
+  pagado: 2,
 };
 
 export type MesRecaudacion = {
@@ -86,12 +94,22 @@ export async function calcularRecaudacion(anio: number): Promise<RecaudacionData
       detalle.push({
         arrendatarioId: arr.id,
         nombre: arr.nombre,
+        piso: arr.piso,
         habitacion: arr.habitacion,
         monto: arr.monto,
         abonado: totalAbonado,
         estado: estadoArr,
       });
     }
+
+    // Ordenar: pendientes primero (impago → parcial → pagado),
+    // dentro del mismo estado por piso/habitación
+    detalle.sort((a, b) => {
+      const pr = PRIORIDAD_ESTADO[a.estado] - PRIORIDAD_ESTADO[b.estado];
+      if (pr !== 0) return pr;
+      if (a.piso !== b.piso) return a.piso - b.piso;
+      return a.habitacion - b.habitacion;
+    });
 
     const pendienteMes = Math.max(0, esperadoMes - recaudadoMes);
     const porcentaje =

@@ -9,6 +9,7 @@ import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 type Detalle = {
   arrendatarioId: number;
   nombre: string;
+  piso: number;
   habitacion: number;
   monto: number;
   abonado: number;
@@ -155,7 +156,7 @@ export default function RecaudacionDashboard({ data }: Props) {
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="text-gray-400 font-mono">
-                                  H{d.habitacion}
+                                  P{d.piso}·H{d.habitacion}
                                 </span>
                                 <span className="font-medium text-gray-800 truncate">
                                   {d.nombre}
