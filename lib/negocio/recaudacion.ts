@@ -61,11 +61,13 @@ export async function calcularRecaudacion(anio: number): Promise<RecaudacionData
       const fechaEntrada = new Date(arr.fechaEntrada);
       if (fechaEntrada > finMes) continue;
 
-      // Si está dado de baja, omitir meses posteriores al updatedAt
+      // Si está dado de baja, omitir desde el mes de la baja en adelante.
+      // (Antes solo se omitían meses estrictamente posteriores al de la baja,
+      // lo que dejaba al tenant pendiente en su propio mes de baja.)
       if (arr.estado === "baja") {
         const fechaBaja = new Date(arr.updatedAt);
-        const inicioMes = new Date(anio, mes - 1, 1);
-        if (fechaBaja < inicioMes) continue;
+        const finMes = new Date(anio, mes, 0); // último día del mes evaluado
+        if (fechaBaja <= finMes) continue;
       }
 
       const abonosMes = arr.pagos.filter((p) => p.mes === mes);
