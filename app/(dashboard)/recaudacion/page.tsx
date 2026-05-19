@@ -2,24 +2,14 @@
 // BRD: PR-006, DA-014, DA-015, DA-016, CE-004 | SPEC §2.7
 
 import Link from "next/link";
-import { headers } from "next/headers";
 import RecaudacionDashboard from "@/components/recaudacion/RecaudacionDashboard";
+import { calcularRecaudacion } from "@/lib/negocio/recaudacion";
 
-async function getRecaudacion(anio: number) {
-  const h = await headers();
-  const host = h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? "http";
-  const baseUrl = `${proto}://${host}`;
-  const res = await fetch(`${baseUrl}/api/recaudacion?anio=${anio}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error("Error al cargar recaudación");
-  return (await res.json()).data;
-}
+export const dynamic = "force-dynamic";
 
 export default async function RecaudacionPage() {
   const anioActual = new Date().getFullYear();
-  const data = await getRecaudacion(anioActual);
+  const data = await calcularRecaudacion(anioActual);
 
   return (
     <div className="min-h-screen bg-gray-50">

@@ -1,32 +1,118 @@
-// Lógica de recaudación — DA-014, DA-015, DA-016
+// Cálculo de recaudación anual + desglose mensual
+// BRD: PR-006, DA-014, DA-015, DA-016, CE-004, CA-006 | SPEC §4.9
 // Fuente de verdad: docs/BRD.md §6
 
-import type { ResumenRecaudacion } from "@/types";
+import { prisma } from "@/lib/db";
+
+export type DetalleArrendatario = {
+  arrendatarioId: number;
+  nombre: string;
+  habitacion: number;
+  monto: number;
+  abonado: number;
+  estado: "pagado" | "parcial" | "impago";
+};
+
+export type MesRecaudacion = {
+  mes: number;
+  recaudado: number;
+  pendiente: number;
+  porcentaje: number;
+  detalle: DetalleArrendatario[];
+};
+
+export type RecaudacionData = {
+  anio: number;
+  totalAnual: number;       // DA-014
+  totalMesActual: number;   // DA-015
+  pendienteMesActual: number; // DA-016
+  meses: MesRecaudacion[];
+};
 
 /**
- * Calcula el resumen de recaudación para el mes y año actuales.
- * DA-014: total recaudado en el año
- * DA-015: total recaudado en el mes actual
- * DA-016: total pendiente en el mes actual
- *
- * @param pagosAnio - Array de pagos del año en curso
- * @param pagosMes - Array de pagos del mes actual
- * @param montosTotalesMes - Suma de montos esperados de todos los arrendatarios activos
- * @param mes - Mes actual
- * @param anio - Año actual
+ * Calcula la recaudación anual con desglose mensual y por arrendatario.
+ * Consulta la BD directamente — pensada para ser llamada desde Server Components
+ * o desde API routes sin pasar por fetch interno (anti-pattern en Vercel).
  */
-export function calcularRecaudacion(
-  totalRecaudadoAnio: number,
-  totalRecaudadoMes: number,
-  totalEsperadoMes: number,
-  mes: number,
-  anio: number
-): ResumenRecaudacion {
+export async function calcularRecaudacion(anio: number): Promise<RecaudacionData> {
+  const hoy = new Date();
+  const mesActual = anio === hoy.getFullYear() ? hoy.getMonth() + 1 : 12;
+
+  const arrendatarios = await prisma.arrendatario.findMany({
+    include: {
+      pagos: {
+        where: { anio },
+        orderBy: [{ mes: "asc" }],
+      },
+    },
+  });
+
+  const meses: MesRecaudacion[] = [];
+  let totalAnual = 0;
+
+  for (let mes = 1; mes <= mesActual; mes++) {
+    let recaudadoMes = 0;
+    let esperadoMes = 0;
+    const detalle: DetalleArrendatario[] = [];
+
+    for (const arr of arrendatarios) {
+      // Solo cuenta si su fecha de entrada es <= fin de mes
+      const finMes = new Date(anio, mes, 0);
+      const fechaEntrada = new Date(arr.fechaEntrada);
+      if (fechaEntrada > finMes) continue;
+
+      // Si está dado de baja, omitir meses posteriores al updatedAt
+      if (arr.estado === "baja") {
+        const fechaBaja = new Date(arr.updatedAt);
+        const inicioMes = new Date(anio, mes - 1, 1);
+        if (fechaBaja < inicioMes) continue;
+      }
+
+      const abonosMes = arr.pagos.filter((p) => p.mes === mes);
+      const totalAbonado = abonosMes.reduce((sum, p) => sum + p.monto, 0);
+
+      recaudadoMes += totalAbonado;
+      esperadoMes += arr.monto;
+
+      const estadoArr: "pagado" | "parcial" | "impago" =
+        totalAbonado >= arr.monto
+          ? "pagado"
+          : totalAbonado > 0
+            ? "parcial"
+            : "impago";
+
+      detalle.push({
+        arrendatarioId: arr.id,
+        nombre: arr.nombre,
+        habitacion: arr.habitacion,
+        monto: arr.monto,
+        abonado: totalAbonado,
+        estado: estadoArr,
+      });
+    }
+
+    const pendienteMes = Math.max(0, esperadoMes - recaudadoMes);
+    const porcentaje =
+      esperadoMes > 0 ? Math.round((recaudadoMes / esperadoMes) * 100) : 0;
+
+    meses.push({
+      mes,
+      recaudado: recaudadoMes,
+      pendiente: pendienteMes,
+      porcentaje,
+      detalle,
+    });
+
+    totalAnual += recaudadoMes;
+  }
+
+  const mesActualData = meses.find((m) => m.mes === mesActual);
+
   return {
-    totalAnio: totalRecaudadoAnio,           // DA-014
-    totalMesActual: totalRecaudadoMes,       // DA-015
-    pendienteMesActual: Math.max(0, totalEsperadoMes - totalRecaudadoMes), // DA-016
-    mes,
     anio,
+    totalAnual,
+    totalMesActual: mesActualData?.recaudado ?? 0,
+    pendienteMesActual: mesActualData?.pendiente ?? 0,
+    meses,
   };
 }
