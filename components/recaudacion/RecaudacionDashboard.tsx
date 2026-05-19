@@ -156,7 +156,7 @@ export default function RecaudacionDashboard({ data }: Props) {
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="text-gray-400 font-mono">
-                                  P{d.piso}·H{d.habitacion}
+                                  Piso {d.piso} · Hab. {d.habitacion}
                                 </span>
                                 <span className="font-medium text-gray-800 truncate">
                                   {d.nombre}
