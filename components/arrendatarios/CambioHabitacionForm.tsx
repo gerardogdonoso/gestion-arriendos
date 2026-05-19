@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatearMonto, parseMonto } from "@/lib/negocio/formato";
 
 type Props = {
   arrendatarioId: number;
@@ -28,13 +29,15 @@ export default function CambioHabitacionForm({
   const router = useRouter();
   const [form, setForm] = useState({
     nuevaHabitacion: "", // formato "piso-habitacion"
-    nuevoMonto: montoActual.toString(),
+    nuevoMonto: formatearMonto(montoActual),
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    const nuevoValor = name === "nuevoMonto" ? formatearMonto(value) : value;
+    setForm((prev) => ({ ...prev, [name]: nuevoValor }));
     setError(null);
   }
 
@@ -54,7 +57,7 @@ export default function CambioHabitacionForm({
         body: JSON.stringify({
           piso: Number(pisoPart),
           habitacion: Number(habitacionPart),
-          monto: Number(form.nuevoMonto),
+          monto: parseMonto(form.nuevoMonto),
         }),
       });
       const data = await res.json();
@@ -117,10 +120,11 @@ export default function CambioHabitacionForm({
         </label>
         <input
           name="nuevoMonto"
-          type="number"
+          type="text"
+          inputMode="numeric"
           value={form.nuevoMonto}
           onChange={handleChange}
-          min={1}
+          placeholder="Ej: 150.000"
           className={inputClass}
           required
         />

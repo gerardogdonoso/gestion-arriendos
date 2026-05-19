@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
 
 type Props = {
   pago: {
@@ -30,7 +31,7 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
   const anioActual = hoy.getFullYear();
 
   const [form, setForm] = useState({
-    monto: pago.monto.toString(),
+    monto: formatearMonto(pago.monto),
     fechaAbono: pago.fechaAbono.split("T")[0],
     mes: pago.mes.toString(),
     anio: pago.anio.toString(),
@@ -39,7 +40,11 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    let nuevoValor = value;
+    if (name === "monto") nuevoValor = formatearMonto(value);
+    else if (name === "anio") nuevoValor = soloDigitos(value);
+    setForm((prev) => ({ ...prev, [name]: nuevoValor }));
     setError(null);
   }
 
@@ -52,7 +57,7 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          monto: Number(form.monto),
+          monto: parseMonto(form.monto),
           fechaAbono: form.fechaAbono,
           mes: Number(form.mes),
           anio: Number(form.anio),
@@ -93,15 +98,17 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
         </div>
         <div>
           <label className={labelClass}>Año</label>
-          <input name="anio" type="number" value={form.anio} onChange={handleChange}
-            min={2020} max={anioActual} className={inputClass} />
+          <input name="anio" type="text" inputMode="numeric" maxLength={4}
+            value={form.anio} onChange={handleChange}
+            className={inputClass} />
         </div>
       </div>
 
       <div>
         <label className={labelClass}>Monto</label>
-        <input name="monto" type="number" value={form.monto} onChange={handleChange}
-          min={1} className={inputClass} required />
+        <input name="monto" type="text" inputMode="numeric"
+          value={form.monto} onChange={handleChange}
+          placeholder="Ej: 150.000" className={inputClass} required />
       </div>
 
       <div>

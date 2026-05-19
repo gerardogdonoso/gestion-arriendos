@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
 
 type Props = {
   arrendatarioId: number;
@@ -36,7 +37,7 @@ export default function PagoForm({
   const [form, setForm] = useState({
     mes: mesActual.toString(),
     anio: anioActual.toString(),
-    monto: pendiente > 0 ? pendiente.toString() : "",
+    monto: pendiente > 0 ? formatearMonto(pendiente) : "",
     fechaAbono: new Date().toISOString().split("T")[0],
   });
   const [loading, setLoading] = useState(false);
@@ -45,11 +46,17 @@ export default function PagoForm({
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    let nuevoValor = value;
+    if (name === "monto") {
+      nuevoValor = formatearMonto(value);
+    } else if (name === "anio") {
+      nuevoValor = soloDigitos(value);
+    }
+    setForm((prev) => ({ ...prev, [name]: nuevoValor }));
     setError(null);
 
     // Warning si el monto supera lo pendiente
-    if (name === "monto" && Number(value) > pendiente && pendiente > 0) {
+    if (name === "monto" && parseMonto(value) > pendiente && pendiente > 0) {
       setWarning(`El monto supera lo pendiente ($${pendiente.toLocaleString("es-CL")}). Se registrará igual.`);
     } else {
       setWarning(null);
@@ -69,7 +76,7 @@ export default function PagoForm({
           arrendatarioId,
           mes: Number(form.mes),
           anio: Number(form.anio),
-          monto: Number(form.monto),
+          monto: parseMonto(form.monto),
           fechaAbono: form.fechaAbono,
         }),
       });
@@ -135,9 +142,9 @@ export default function PagoForm({
         <div>
           <label htmlFor="anio" className={labelClass}>Año *</label>
           <input
-            id="anio" name="anio" type="number"
+            id="anio" name="anio" type="text"
+            inputMode="numeric" maxLength={4}
             value={form.anio} onChange={handleChange}
-            min={2020} max={anioActual}
             className={inputClass} required
           />
         </div>
@@ -147,9 +154,10 @@ export default function PagoForm({
       <div>
         <label htmlFor="monto" className={labelClass}>Monto del abono (CLP) *</label>
         <input
-          id="monto" name="monto" type="number"
+          id="monto" name="monto" type="text"
+          inputMode="numeric"
           value={form.monto} onChange={handleChange}
-          min={1} placeholder="Ej: 150000"
+          placeholder="Ej: 150.000"
           className={inputClass} required
         />
       </div>

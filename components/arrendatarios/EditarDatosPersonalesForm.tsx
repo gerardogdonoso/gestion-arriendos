@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
+import { soloDigitos, formatearRut } from "@/lib/negocio/formato";
 
 type Props = {
   arrendatario: {
@@ -44,7 +45,15 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "telefono" || name === "telefonoEmergencia") {
+      setForm((prev) => ({ ...prev, [name]: soloDigitos(value) }));
+    } else if (name === "identificacion") {
+      const valFormat =
+        form.tipoIdentificacion === "rut" ? formatearRut(value) : value;
+      setForm((prev) => ({ ...prev, identificacion: valFormat }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     if (name === "identificacion" || name === "tipoIdentificacion") setRutError(null);
     setError(null);
   }
@@ -207,6 +216,8 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
           id="telefono"
           name="telefono"
           type="tel"
+          inputMode="numeric"
+          pattern="[0-9]*"
           required
           value={form.telefono}
           onChange={handleChange}
@@ -245,6 +256,8 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
               id="telefonoEmergencia"
               name="telefonoEmergencia"
               type="tel"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={form.telefonoEmergencia}
               onChange={handleChange}
               placeholder="Ej: 56912345678"

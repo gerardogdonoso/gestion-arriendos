@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
+import { soloDigitos, formatearMonto, parseMonto, formatearRut } from "@/lib/negocio/formato";
 
 type HabitacionLibre = { piso: number; habitacion: number };
 
@@ -58,6 +59,17 @@ export default function ArrendatarioForm({
       setForm((prev) => ({ ...prev, fechaEntrada: value, fechaPagoOrig: dia.toString() }));
     } else if (name === "piso") {
       setForm((prev) => ({ ...prev, piso: value, habitacion: "" }));
+    } else if (name === "monto" || name === "primerPagoMontoParcial") {
+      // Monto: formatea con separador de miles (150000 → 150.000)
+      setForm((prev) => ({ ...prev, [name]: formatearMonto(value) }));
+    } else if (name === "telefono" || name === "telefonoEmergencia") {
+      // Teléfono: solo dígitos
+      setForm((prev) => ({ ...prev, [name]: soloDigitos(value) }));
+    } else if (name === "identificacion") {
+      // RUT: auto-formatea con puntos y guion. Pasaporte/DNI: alfanumérico libre.
+      const valFormat =
+        form.tipoIdentificacion === "rut" ? formatearRut(value) : value;
+      setForm((prev) => ({ ...prev, identificacion: valFormat }));
     } else {
       setForm((prev) => ({ ...prev, [name]: value }));
     }
@@ -95,11 +107,12 @@ export default function ArrendatarioForm({
     }
 
     // Calcular primerPagoMonto según opción elegida
+    const montoNum = parseMonto(form.monto);
     let primerPagoMonto: number | null = null;
     if (form.primerPagoEstado === "completo") {
-      primerPagoMonto = Number(form.monto);
+      primerPagoMonto = montoNum;
     } else if (form.primerPagoEstado === "parcial") {
-      const parcial = Number(form.primerPagoMontoParcial);
+      const parcial = parseMonto(form.primerPagoMontoParcial);
       if (!parcial || parcial <= 0) {
         setError("Indica el monto del abono parcial");
         setLoading(false);
@@ -124,7 +137,7 @@ export default function ArrendatarioForm({
           habitacion: Number(form.habitacion),
           fechaEntrada: form.fechaEntrada,
           fechaPagoOrig: Number(form.fechaPagoOrig),
-          monto: Number(form.monto),
+          monto: montoNum,
           primerPagoMonto,
         }),
       });
@@ -235,6 +248,8 @@ export default function ArrendatarioForm({
           id="telefono"
           name="telefono"
           type="tel"
+          inputMode="numeric"
+          pattern="[0-9]*"
           required
           value={form.telefono}
           onChange={handleChange}
@@ -277,6 +292,8 @@ export default function ArrendatarioForm({
               id="telefonoEmergencia"
               name="telefonoEmergencia"
               type="tel"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={form.telefonoEmergencia}
               onChange={handleChange}
               placeholder="Ej: 56912345678"
@@ -391,12 +408,12 @@ export default function ArrendatarioForm({
         <input
           id="monto"
           name="monto"
-          type="number"
+          type="text"
+          inputMode="numeric"
           required
-          min={1}
           value={form.monto}
           onChange={handleChange}
-          placeholder="Ej: 150000"
+          placeholder="Ej: 150.000"
           className={inputClass}
         />
       </div>
@@ -434,7 +451,7 @@ export default function ArrendatarioForm({
               <div className="font-medium text-sm">Pago completo recibido</div>
               <div className="text-xs text-gray-500 mt-0.5">
                 {form.monto
-                  ? `Se registrará un abono de $${Number(form.monto).toLocaleString("es-CL")}`
+                  ? `Se registrará un abono de $${parseMonto(form.monto).toLocaleString("es-CL")}`
                   : "Se registrará el monto completo del primer mes"}
               </div>
             </div>
@@ -454,10 +471,10 @@ export default function ArrendatarioForm({
                 <div className="mt-2">
                   <input
                     name="primerPagoMontoParcial"
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={form.primerPagoMontoParcial}
                     onChange={handleChange}
-                    min={1}
                     placeholder="Monto del abono"
                     className={inputClass}
                   />

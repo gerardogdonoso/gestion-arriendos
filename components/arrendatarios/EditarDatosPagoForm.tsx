@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
 
 type Props = {
   arrendatario: {
@@ -24,14 +25,20 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
   const fechaEntradaInicial = arrendatario.fechaEntrada.split("T")[0];
 
   const [form, setForm] = useState({
-    monto: arrendatario.monto.toString(),
+    monto: formatearMonto(arrendatario.monto),
     fechaEntrada: fechaEntradaInicial,
     fechaPagoOrig: arrendatario.fechaPagoOrig.toString(),
   });
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "monto") {
+      setForm((prev) => ({ ...prev, monto: formatearMonto(value) }));
+    } else if (name === "fechaPagoOrig") {
+      setForm((prev) => ({ ...prev, fechaPagoOrig: soloDigitos(value) }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     setError(null);
   }
 
@@ -40,7 +47,7 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
     setLoading(true);
     setError(null);
 
-    const montoNum = Number(form.monto);
+    const montoNum = parseMonto(form.monto);
     if (!montoNum || montoNum <= 0) {
       setError("El monto debe ser mayor a 0.");
       setLoading(false);
@@ -95,11 +102,12 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
         <input
           id="monto"
           name="monto"
-          type="number"
+          type="text"
+          inputMode="numeric"
           required
-          min={1}
           value={form.monto}
           onChange={handleChange}
+          placeholder="Ej: 150.000"
           className={inputClass}
         />
         <p className="text-xs text-gray-500 mt-1">
@@ -115,10 +123,10 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
         <input
           id="fechaPagoOrig"
           name="fechaPagoOrig"
-          type="number"
+          type="text"
+          inputMode="numeric"
           required
-          min={1}
-          max={31}
+          maxLength={2}
           value={form.fechaPagoOrig}
           onChange={handleChange}
           className={inputClass}
