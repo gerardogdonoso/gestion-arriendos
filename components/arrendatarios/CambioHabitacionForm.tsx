@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
   arrendatarioId: number;
@@ -36,8 +37,12 @@ export default function CambioHabitacionForm({
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     const { name, value } = e.target;
-    const nuevoValor = name === "nuevoMonto" ? formatearMonto(value) : value;
-    setForm((prev) => ({ ...prev, [name]: nuevoValor }));
+    if (name === "nuevoMonto") {
+      if (parseMonto(value) > LIMITES.MONTO_MAX) return;
+      setForm((prev) => ({ ...prev, nuevoMonto: formatearMonto(value) }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     setError(null);
   }
 
@@ -122,6 +127,7 @@ export default function CambioHabitacionForm({
           name="nuevoMonto"
           type="text"
           inputMode="numeric"
+          maxLength={11}
           value={form.nuevoMonto}
           onChange={handleChange}
           placeholder="Ej: 150.000"

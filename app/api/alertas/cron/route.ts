@@ -10,13 +10,17 @@ import {
   generarMensajeAdmin,
 } from "@/lib/alertas/whatsapp";
 
-// Verifica si el cron viene de Vercel (header authorization con CRON_SECRET)
+// Verifica si el cron viene de Vercel (header authorization con CRON_SECRET).
+// CRON_SECRET es OBLIGATORIO — si falta, el endpoint queda cerrado para evitar
+// que cualquier visitante público dispare el envío de alertas WhatsApp.
 function isAuthorized(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    console.error("[cron] CRON_SECRET no configurado — endpoint cerrado");
+    return false;
+  }
   const authHeader = request.headers.get("authorization");
-  const expected = `Bearer ${process.env.CRON_SECRET}`;
-  // En desarrollo, permitir sin auth si CRON_SECRET no está configurado
-  if (!process.env.CRON_SECRET) return true;
-  return authHeader === expected;
+  return authHeader === `Bearer ${secret}`;
 }
 
 export async function GET(request: Request) {
@@ -26,10 +30,8 @@ export async function GET(request: Request) {
 
   const adminPhone = process.env.ADMIN_PHONE;
   if (!adminPhone) {
-    return NextResponse.json(
-      { error: "ADMIN_PHONE no configurado en variables de entorno" },
-      { status: 500 }
-    );
+    console.error("[cron] ADMIN_PHONE no configurado en variables de entorno");
+    return NextResponse.json({ error: "Configuration error" }, { status: 500 });
   }
 
   const resultado = {

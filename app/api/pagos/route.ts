@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validarMesPago } from "@/lib/validaciones/pagos";
+import { LIMITES, anioMax } from "@/lib/validaciones/limites";
 
 export async function POST(request: Request) {
   try {
@@ -17,15 +18,36 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (monto <= 0) {
+    const montoNum = Number(monto);
+    if (montoNum <= 0) {
       return NextResponse.json(
         { error: "El monto debe ser mayor a 0" },
         { status: 400 }
       );
     }
+    if (montoNum > LIMITES.MONTO_MAX) {
+      return NextResponse.json(
+        { error: "El monto excede el máximo permitido" },
+        { status: 400 }
+      );
+    }
+    const anioNum = Number(anio);
+    if (anioNum < LIMITES.ANIO_MIN || anioNum > anioMax()) {
+      return NextResponse.json(
+        { error: "Año fuera de rango válido" },
+        { status: 400 }
+      );
+    }
+    const mesNum = Number(mes);
+    if (mesNum < LIMITES.MES_MIN || mesNum > LIMITES.MES_MAX) {
+      return NextResponse.json(
+        { error: "Mes inválido" },
+        { status: 400 }
+      );
+    }
 
     // RN-011: no se pueden registrar pagos de meses futuros
-    const validacion = validarMesPago(Number(mes), Number(anio));
+    const validacion = validarMesPago(mesNum, anioNum);
     if (!validacion.valido) {
       return NextResponse.json({ error: validacion.error }, { status: 422 });
     }

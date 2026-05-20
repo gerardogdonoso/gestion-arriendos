@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
   pago: {
@@ -42,8 +43,12 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     const { name, value } = e.target;
     let nuevoValor = value;
-    if (name === "monto") nuevoValor = formatearMonto(value);
-    else if (name === "anio") nuevoValor = soloDigitos(value);
+    if (name === "monto") {
+      if (parseMonto(value) > LIMITES.MONTO_MAX) return;
+      nuevoValor = formatearMonto(value);
+    } else if (name === "anio") {
+      nuevoValor = soloDigitos(value);
+    }
     setForm((prev) => ({ ...prev, [name]: nuevoValor }));
     setError(null);
   }
@@ -106,7 +111,7 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
 
       <div>
         <label className={labelClass}>Monto</label>
-        <input name="monto" type="text" inputMode="numeric"
+        <input name="monto" type="text" inputMode="numeric" maxLength={11}
           value={form.monto} onChange={handleChange}
           placeholder="Ej: 150.000" className={inputClass} required />
       </div>

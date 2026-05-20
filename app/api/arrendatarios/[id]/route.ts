@@ -8,6 +8,7 @@ import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semafor
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -182,6 +183,41 @@ export async function PUT(request: Request, { params }: Params) {
           { error: "La dirección es obligatoria para arrendatarios con RUT chileno" },
           { status: 400 }
         );
+      }
+    }
+
+    // Bounds checking — defensa en profundidad
+    if (nombre !== undefined && (typeof nombre !== "string" ||
+        nombre.length < LIMITES.NOMBRE_MIN || nombre.length > LIMITES.NOMBRE_MAX)) {
+      return NextResponse.json({ error: "Nombre inválido (2 a 100 caracteres)" }, { status: 400 });
+    }
+    if (telefono !== undefined && (typeof telefono !== "string" || !/^\d+$/.test(telefono) ||
+        telefono.length < LIMITES.TELEFONO_MIN || telefono.length > LIMITES.TELEFONO_MAX)) {
+      return NextResponse.json({ error: "Teléfono inválido (8 a 15 dígitos)" }, { status: 400 });
+    }
+    if (identificacion && String(identificacion).length > LIMITES.IDENTIFICACION_MAX) {
+      return NextResponse.json({ error: "Identificación demasiado larga" }, { status: 400 });
+    }
+    if (direccion && String(direccion).length > LIMITES.DIRECCION_MAX) {
+      return NextResponse.json({ error: "Dirección demasiado larga" }, { status: 400 });
+    }
+    if (nombreEmergencia && String(nombreEmergencia).length > LIMITES.NOMBRE_MAX) {
+      return NextResponse.json({ error: "Contacto de emergencia demasiado largo" }, { status: 400 });
+    }
+    if (telefonoEmergencia && (!/^\d+$/.test(String(telefonoEmergencia)) ||
+        String(telefonoEmergencia).length > LIMITES.TELEFONO_MAX)) {
+      return NextResponse.json({ error: "Teléfono de emergencia inválido" }, { status: 400 });
+    }
+    if (monto !== undefined) {
+      const montoNum = Number(monto);
+      if (montoNum < LIMITES.MONTO_MIN || montoNum > LIMITES.MONTO_MAX) {
+        return NextResponse.json({ error: "Monto fuera de rango permitido" }, { status: 400 });
+      }
+    }
+    if (fechaPagoOrig !== undefined) {
+      const diaNum = Number(fechaPagoOrig);
+      if (diaNum < LIMITES.DIA_PAGO_MIN || diaNum > LIMITES.DIA_PAGO_MAX) {
+        return NextResponse.json({ error: "Día de pago inválido (1 a 31)" }, { status: 400 });
       }
     }
 

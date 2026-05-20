@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validarMesPago } from "@/lib/validaciones/pagos";
+import { LIMITES, anioMax } from "@/lib/validaciones/limites";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -19,19 +20,34 @@ export async function PUT(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Pago no encontrado" }, { status: 404 });
     }
 
-    // Si cambia el mes/año → revalidar RN-011 (no futuro)
+    // Si cambia el mes/año → revalidar RN-011 (no futuro) + bounds
     const mesFinal = mes !== undefined ? Number(mes) : pagoActual.mes;
     const anioFinal = anio !== undefined ? Number(anio) : pagoActual.anio;
+    if (mesFinal < LIMITES.MES_MIN || mesFinal > LIMITES.MES_MAX) {
+      return NextResponse.json({ error: "Mes inválido" }, { status: 400 });
+    }
+    if (anioFinal < LIMITES.ANIO_MIN || anioFinal > anioMax()) {
+      return NextResponse.json({ error: "Año fuera de rango válido" }, { status: 400 });
+    }
     const validacion = validarMesPago(mesFinal, anioFinal);
     if (!validacion.valido) {
       return NextResponse.json({ error: validacion.error }, { status: 422 });
     }
 
-    if (monto !== undefined && monto <= 0) {
-      return NextResponse.json(
-        { error: "El monto debe ser mayor a 0" },
-        { status: 400 }
-      );
+    if (monto !== undefined) {
+      const montoNum = Number(monto);
+      if (montoNum <= 0) {
+        return NextResponse.json(
+          { error: "El monto debe ser mayor a 0" },
+          { status: 400 }
+        );
+      }
+      if (montoNum > LIMITES.MONTO_MAX) {
+        return NextResponse.json(
+          { error: "El monto excede el máximo permitido" },
+          { status: 400 }
+        );
+      }
     }
 
     const actualizado = await prisma.pago.update({

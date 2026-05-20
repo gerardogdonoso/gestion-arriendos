@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 export async function GET(request: Request) {
   try {
@@ -87,6 +88,36 @@ export async function POST(request: Request) {
         { error: "La dirección es obligatoria para arrendatarios con RUT chileno" },
         { status: 400 }
       );
+    }
+
+    // Bounds checking — defensa en profundidad
+    if (typeof nombre !== "string" || nombre.length < LIMITES.NOMBRE_MIN || nombre.length > LIMITES.NOMBRE_MAX) {
+      return NextResponse.json({ error: "Nombre inválido (2 a 100 caracteres)" }, { status: 400 });
+    }
+    if (typeof telefono !== "string" || !/^\d+$/.test(telefono) ||
+        telefono.length < LIMITES.TELEFONO_MIN || telefono.length > LIMITES.TELEFONO_MAX) {
+      return NextResponse.json({ error: "Teléfono inválido (8 a 15 dígitos)" }, { status: 400 });
+    }
+    if (identificacion && String(identificacion).length > LIMITES.IDENTIFICACION_MAX) {
+      return NextResponse.json({ error: "Identificación demasiado larga" }, { status: 400 });
+    }
+    if (direccion && String(direccion).length > LIMITES.DIRECCION_MAX) {
+      return NextResponse.json({ error: "Dirección demasiado larga" }, { status: 400 });
+    }
+    if (nombreEmergencia && String(nombreEmergencia).length > LIMITES.NOMBRE_MAX) {
+      return NextResponse.json({ error: "Nombre de contacto de emergencia demasiado largo" }, { status: 400 });
+    }
+    if (telefonoEmergencia && (!/^\d+$/.test(String(telefonoEmergencia)) ||
+        String(telefonoEmergencia).length > LIMITES.TELEFONO_MAX)) {
+      return NextResponse.json({ error: "Teléfono de emergencia inválido" }, { status: 400 });
+    }
+    const montoNum = Number(monto);
+    if (montoNum < LIMITES.MONTO_MIN || montoNum > LIMITES.MONTO_MAX) {
+      return NextResponse.json({ error: "Monto fuera de rango permitido" }, { status: 400 });
+    }
+    const diaPagoNum = Number(fechaPagoOrig);
+    if (diaPagoNum < LIMITES.DIA_PAGO_MIN || diaPagoNum > LIMITES.DIA_PAGO_MAX) {
+      return NextResponse.json({ error: "Día de pago inválido (1 a 31)" }, { status: 400 });
     }
     const diaEntrada = new Date(fechaEntrada + "T12:00:00").getDate();
     if (fechaPagoOrig !== diaEntrada) {

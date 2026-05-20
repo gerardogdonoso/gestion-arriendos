@@ -139,6 +139,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
           type="text"
           required
           minLength={2}
+          maxLength={100}
           value={form.nombre}
           onChange={handleChange}
           className={inputClass}
@@ -180,6 +181,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
           name="identificacion"
           type="text"
           required={form.tipoIdentificacion === "rut"}
+          maxLength={20}
           value={form.identificacion}
           onChange={handleChange}
           onBlur={handleIdentificacionBlur}
@@ -201,6 +203,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
           name="direccion"
           type="text"
           required={form.tipoIdentificacion === "rut"}
+          maxLength={200}
           value={form.direccion}
           onChange={handleChange}
           className={inputClass}
@@ -219,6 +222,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
           inputMode="numeric"
           pattern="[0-9]*"
           required
+          maxLength={15}
           value={form.telefono}
           onChange={handleChange}
           className={inputClass}
@@ -242,6 +246,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
               id="nombreEmergencia"
               name="nombreEmergencia"
               type="text"
+              maxLength={100}
               value={form.nombreEmergencia}
               onChange={handleChange}
               placeholder="Ej: María Pérez (hermana)"
@@ -258,6 +263,7 @@ export default function EditarDatosPersonalesForm({ arrendatario }: Props) {
               type="tel"
               inputMode="numeric"
               pattern="[0-9]*"
+              maxLength={15}
               value={form.telefonoEmergencia}
               onChange={handleChange}
               placeholder="Ej: 56912345678"

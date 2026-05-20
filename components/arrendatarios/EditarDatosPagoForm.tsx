@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
   arrendatario: {
@@ -33,6 +34,7 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = e.target;
     if (name === "monto") {
+      if (parseMonto(value) > LIMITES.MONTO_MAX) return;
       setForm((prev) => ({ ...prev, monto: formatearMonto(value) }));
     } else if (name === "fechaPagoOrig") {
       setForm((prev) => ({ ...prev, fechaPagoOrig: soloDigitos(value) }));
@@ -105,6 +107,7 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
           type="text"
           inputMode="numeric"
           required
+          maxLength={11}
           value={form.monto}
           onChange={handleChange}
           placeholder="Ej: 150.000"

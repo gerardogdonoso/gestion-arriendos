@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
 import { soloDigitos, formatearMonto, parseMonto, formatearRut } from "@/lib/negocio/formato";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type HabitacionLibre = { piso: number; habitacion: number };
 
@@ -61,6 +62,8 @@ export default function ArrendatarioForm({
       setForm((prev) => ({ ...prev, piso: value, habitacion: "" }));
     } else if (name === "monto" || name === "primerPagoMontoParcial") {
       // Monto: formatea con separador de miles (150000 → 150.000)
+      // Guard cliente: ignora teclas si excede el máximo permitido
+      if (parseMonto(value) > LIMITES.MONTO_MAX) return;
       setForm((prev) => ({ ...prev, [name]: formatearMonto(value) }));
     } else if (name === "telefono" || name === "telefonoEmergencia") {
       // Teléfono: solo dígitos
@@ -175,6 +178,7 @@ export default function ArrendatarioForm({
           type="text"
           required
           minLength={2}
+          maxLength={100}
           value={form.nombre}
           onChange={handleChange}
           placeholder="Ej: Pedro Soto González"
@@ -211,6 +215,7 @@ export default function ArrendatarioForm({
           name="identificacion"
           type="text"
           required={form.tipoIdentificacion === "rut"}
+          maxLength={20}
           value={form.identificacion}
           onChange={handleChange}
           onBlur={handleIdentificacionBlur}
@@ -232,6 +237,7 @@ export default function ArrendatarioForm({
           name="direccion"
           type="text"
           required={form.tipoIdentificacion === "rut"}
+          maxLength={200}
           value={form.direccion}
           onChange={handleChange}
           placeholder="Ej: Av. Providencia 1234, Depto 5B"
@@ -251,6 +257,7 @@ export default function ArrendatarioForm({
           inputMode="numeric"
           pattern="[0-9]*"
           required
+          maxLength={15}
           value={form.telefono}
           onChange={handleChange}
           placeholder="Ej: 56912345678"
@@ -278,6 +285,7 @@ export default function ArrendatarioForm({
               id="nombreEmergencia"
               name="nombreEmergencia"
               type="text"
+              maxLength={100}
               value={form.nombreEmergencia}
               onChange={handleChange}
               placeholder="Ej: María Pérez (hermana)"
@@ -294,6 +302,7 @@ export default function ArrendatarioForm({
               type="tel"
               inputMode="numeric"
               pattern="[0-9]*"
+              maxLength={15}
               value={form.telefonoEmergencia}
               onChange={handleChange}
               placeholder="Ej: 56912345678"
@@ -411,6 +420,7 @@ export default function ArrendatarioForm({
           type="text"
           inputMode="numeric"
           required
+          maxLength={11}
           value={form.monto}
           onChange={handleChange}
           placeholder="Ej: 150.000"
@@ -473,6 +483,7 @@ export default function ArrendatarioForm({
                     name="primerPagoMontoParcial"
                     type="text"
                     inputMode="numeric"
+                    maxLength={11}
                     value={form.primerPagoMontoParcial}
                     onChange={handleChange}
                     placeholder="Monto del abono"

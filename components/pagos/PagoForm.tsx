@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { soloDigitos, formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
   arrendatarioId: number;
@@ -48,6 +49,7 @@ export default function PagoForm({
     const { name, value } = e.target;
     let nuevoValor = value;
     if (name === "monto") {
+      if (parseMonto(value) > LIMITES.MONTO_MAX) return;
       nuevoValor = formatearMonto(value);
     } else if (name === "anio") {
       nuevoValor = soloDigitos(value);
@@ -155,7 +157,7 @@ export default function PagoForm({
         <label htmlFor="monto" className={labelClass}>Monto del abono (CLP) *</label>
         <input
           id="monto" name="monto" type="text"
-          inputMode="numeric"
+          inputMode="numeric" maxLength={11}
           value={form.monto} onChange={handleChange}
           placeholder="Ej: 150.000"
           className={inputClass} required
