@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { Suspense } from "react";
 import Link from "next/link";
 import HabitacionGrid from "@/components/habitaciones/HabitacionGrid";
+import LogoutButton from "@/components/auth/LogoutButton";
 
 function GridSkeleton() {
   return (
@@ -65,6 +66,7 @@ export default function DashboardPage() {
             <span className="text-xl">📅</span>
             <span>Prórrogas</span>
           </Link>
+          <LogoutButton />
         </nav>
       </div>
     </div>
