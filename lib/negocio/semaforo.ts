@@ -3,6 +3,26 @@
 
 import type { EstadoPago } from "@/types";
 
+const TZ = "America/Santiago";
+
+// Fecha (Y/M/D) interpretada en zona horaria de Chile. Necesario porque
+// Vercel corre en UTC: sin esto, "vencido" se dispara horas antes de
+// medianoche local en Chile (UTC-4/-3).
+function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
+  return { anio: get("year"), mes: get("month"), dia: get("day") };
+}
+
+function aEntero(anio: number, mes: number, dia: number): number {
+  return anio * 10000 + mes * 100 + dia;
+}
+
 /**
  * Determina el estado semáforo de pago para un arrendatario en un mes dado.
  * DA-010: 🟢 pagado | 🟡 parcial | 🔴 impago | vencido
@@ -22,18 +42,16 @@ export function calcularEstadoPago(
   mes: number,
   anio: number
 ): EstadoPago {
-  const mesActual = hoy.getMonth() + 1;
-  const anioActual = hoy.getFullYear();
-  const diaActual = hoy.getDate();
-
   // Pago completo
   if (montoAbonado >= montoEsperado) return "pagado";
 
   // Sin ningún pago
   if (montoAbonado === 0) {
-    // Verificar si la fecha de pago ya venció
-    const fechaVencimiento = new Date(anio, mes - 1, fechaPagoVig);
-    if (hoy > fechaVencimiento) return "vencido";
+    // Comparar fecha-solo en TZ Chile: vencido a partir de 00:00 del día de pago.
+    const h = ymdEnChile(hoy);
+    if (aEntero(h.anio, h.mes, h.dia) >= aEntero(anio, mes, fechaPagoVig)) {
+      return "vencido";
+    }
     // Antes del vencimiento sin pago → no hay deuda exigible aún → verde
     return "pagado";
   }
@@ -44,17 +62,17 @@ export function calcularEstadoPago(
 
 /**
  * Calcula los días restantes hasta la fecha de pago vigente del mes actual.
- * Retorna número negativo si ya venció (días de atraso).
+ * Retorna número negativo si ya venció (días de atraso). Calculado en TZ Chile.
  */
 export function calcularDiasRestantes(
   fechaPagoVig: number,
   hoy: Date
 ): number {
-  const mesActual = hoy.getMonth() + 1;
-  const anioActual = hoy.getFullYear();
-  const fechaPago = new Date(anioActual, mesActual - 1, fechaPagoVig);
-  const diffMs = fechaPago.getTime() - hoy.getTime();
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const h = ymdEnChile(hoy);
+  // UTC para diferencia estable en días sin DST drift
+  const hoyUtc  = Date.UTC(h.anio, h.mes - 1, h.dia);
+  const pagoUtc = Date.UTC(h.anio, h.mes - 1, fechaPagoVig);
+  return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));
 }
 
 /**
@@ -69,8 +87,9 @@ export function calcularDiasParaProximoPago(
   hoy: Date,
   mesActualPagado: boolean
 ): number {
-  let anioObj = hoy.getFullYear();
-  let mesObj = hoy.getMonth() + 1;
+  const h = ymdEnChile(hoy);
+  let anioObj = h.anio;
+  let mesObj = h.mes;
 
   if (mesActualPagado) {
     mesObj++;
@@ -80,7 +99,7 @@ export function calcularDiasParaProximoPago(
     }
   }
 
-  const fechaProxima = new Date(anioObj, mesObj - 1, fechaPagoVig);
-  const diffMs = fechaProxima.getTime() - hoy.getTime();
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const hoyUtc  = Date.UTC(h.anio, h.mes - 1, h.dia);
+  const pagoUtc = Date.UTC(anioObj, mesObj - 1, fechaPagoVig);
+  return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));
 }
