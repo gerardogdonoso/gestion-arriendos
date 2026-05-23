@@ -1,6 +1,8 @@
 // Lista consolidada de prórrogas activas + accesos rápidos
 // BRD: PR-003 | SPEC §2.6
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 
@@ -9,14 +11,43 @@ const MESES = [
   "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
 ];
 
+// Fecha (Y/M/D) interpretada en TZ Chile, para evitar drift por UTC en Vercel.
+function ymdChile(d: Date): { anio: number; mes: number; dia: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
+  return { anio: get("year"), mes: get("month"), dia: get("day") };
+}
+
+function diasEntre(desde: { anio: number; mes: number; dia: number }, hasta: { anio: number; mes: number; dia: number }): number {
+  const a = Date.UTC(desde.anio, desde.mes - 1, desde.dia);
+  const b = Date.UTC(hasta.anio, hasta.mes - 1, hasta.dia);
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}
+
 export default async function ProrrogasPage() {
   const hoy = new Date();
-  const mesActual = hoy.getMonth() + 1;
-  const anioActual = hoy.getFullYear();
+  const h = ymdChile(hoy);
+  const mesActual = h.mes;
+  const anioActual = h.anio;
 
-  // 1. Arrendatarios activos con prórroga activa este mes
+  // Solo arrendatarios activos con prórroga vigente este mes
   const arrendatarios = await prisma.arrendatario.findMany({
-    where: { estado: "activo" },
+    where: {
+      estado: "activo",
+      prorrogas: {
+        some: {
+          OR: [
+            { tipo: "permanente" },
+            { tipo: "temporal", mes: mesActual, anio: anioActual },
+          ],
+        },
+      },
+    },
     orderBy: { habitacion: "asc" },
     include: {
       prorrogas: {
@@ -31,10 +62,21 @@ export default async function ProrrogasPage() {
     },
   });
 
-  const conProrroga = arrendatarios.filter((a) => a.prorrogas.length > 0);
-  const sinProrroga = arrendatarios.filter((a) => a.prorrogas.length === 0);
+  // Para cada prórroga calcular fecha límite y días restantes (en TZ Chile)
+  const items = arrendatarios.map((arr) => {
+    const p = arr.prorrogas[0];
+    const fechaProrroga = ymdChile(new Date(p.nuevaFechaPago));
+    // Permanente: la fecha relevante es el día-N del mes actual.
+    // Temporal: la fecha está ligada a su (mes, anio).
+    const deadline =
+      p.tipo === "permanente"
+        ? { anio: anioActual, mes: mesActual, dia: fechaProrroga.dia }
+        : fechaProrroga;
+    const dias = diasEntre(h, deadline);
+    return { arr, prorroga: p, deadline, dias, vencida: dias < 0 };
+  });
 
-  // 2. Total deudas penalización pendientes
+  // Total deudas penalización pendientes
   const todasProrrogas = await prisma.prorroga.findMany({
     where: { tipo: "permanente", penalizacionPagada: false },
   });
@@ -61,52 +103,82 @@ export default async function ProrrogasPage() {
           </div>
         )}
 
-        {/* Con prórroga activa */}
-        {conProrroga.length > 0 && (
+        {/* Prórrogas vigentes */}
+        {items.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-400">
+            No hay prórrogas vigentes este mes
+          </div>
+        ) : (
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
               <h2 className="font-semibold text-gray-800 text-sm">
-                Con prórroga activa ({conProrroga.length})
+                Prórrogas vigentes ({items.length})
               </h2>
             </div>
             <ul className="divide-y divide-gray-100">
-              {conProrroga.map((arr) => {
-                const p = arr.prorrogas[0];
+              {items.map(({ arr, prorroga: p, deadline, dias, vencida }) => {
                 const esTemporal = p.tipo === "temporal";
+                const fechaStr = `${String(deadline.dia).padStart(2, "0")}-${String(deadline.mes).padStart(2, "0")}-${deadline.anio}`;
+                const diasLabel =
+                  dias === 0
+                    ? "vence hoy"
+                    : dias > 0
+                    ? `${dias}d restantes`
+                    : `${Math.abs(dias)}d vencido`;
                 return (
                   <li key={arr.id}>
                     <Link
                       href={`/arrendatarios/${arr.id}`}
                       className="block px-4 py-3 hover:bg-gray-50"
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium text-gray-900">
-                          {arr.nombre}
-                        </span>
-                        <span className="text-xs text-gray-400">
-                          Hab. {arr.habitacion}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className={`px-2 py-0.5 rounded-full font-medium ${
-                          esTemporal
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-purple-100 text-purple-700"
-                        }`}>
-                          {esTemporal ? "Temporal" : "Permanente"}
-                        </span>
-                        <span className="text-gray-500">
-                          Día {arr.fechaPagoOrig} →{" "}
-                          <strong>
-                            {new Date(p.nuevaFechaPago).toLocaleDateString("es-CL")}
-                          </strong>
-                          {esTemporal && p.mes && ` (${MESES[p.mes]} ${p.anio})`}
-                        </span>
-                        {p.deudaPenalizacion && p.deudaPenalizacion > 0 && (
-                          <span className="text-orange-600 ml-auto">
-                            +${p.deudaPenalizacion.toLocaleString("es-CL")}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`flex-shrink-0 w-3 h-3 rounded-full ${
+                            vencida ? "bg-red-500" : "bg-green-500"
+                          }`}
+                          aria-label={vencida ? "Vencida" : "Vigente"}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-0.5">
+                            <span className="font-medium text-gray-900 truncate">
+                              {arr.nombre}
+                            </span>
+                            <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
+                              Hab. {arr.habitacion}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs flex-wrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-medium ${
+                                esTemporal
+                                  ? "bg-blue-100 text-blue-700"
+                                  : "bg-purple-100 text-purple-700"
+                              }`}
+                            >
+                              {esTemporal ? "Temporal" : "Permanente"}
+                            </span>
+                            <span className="text-gray-700 font-mono">
+                              {fechaStr}
+                            </span>
+                            <span
+                              className={`font-medium ${
+                                vencida ? "text-red-600" : "text-green-700"
+                              }`}
+                            >
+                              {diasLabel}
+                            </span>
+                            {esTemporal && p.mes && (
+                              <span className="text-gray-400">
+                                ({MESES[p.mes]} {p.anio})
+                              </span>
+                            )}
+                            {p.deudaPenalizacion && p.deudaPenalizacion > 0 && (
+                              <span className="text-orange-600 ml-auto">
+                                +${p.deudaPenalizacion.toLocaleString("es-CL")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </Link>
                   </li>
@@ -115,43 +187,6 @@ export default async function ProrrogasPage() {
             </ul>
           </div>
         )}
-
-        {/* Sin prórroga — acceso a registrar */}
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
-            <h2 className="font-semibold text-gray-800 text-sm">
-              Sin prórroga este mes ({sinProrroga.length})
-            </h2>
-          </div>
-          {sinProrroga.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-gray-400 italic">
-              Todos los arrendatarios activos tienen prórroga
-            </p>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {sinProrroga.map((arr) => (
-                <li key={arr.id}>
-                  <Link
-                    href={`/arrendatarios/${arr.id}/prorroga`}
-                    className="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
-                  >
-                    <div>
-                      <span className="font-medium text-gray-900">
-                        {arr.nombre}
-                      </span>
-                      <span className="text-xs text-gray-400 ml-2">
-                        Hab. {arr.habitacion} · Día {arr.fechaPagoVig}
-                      </span>
-                    </div>
-                    <span className="text-blue-600 text-sm font-medium">
-                      +Prórroga
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
     </div>
   );
