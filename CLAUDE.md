@@ -53,3 +53,14 @@ Ver `.env.example` para todas las variables necesarias.
 - Primero explorar y planificar.
 - Proponer cambios antes de implementar.
 - Validar contra criterios de aceptación CA-001 a CA-006 del BRD.
+
+## Regla anti-commit-automático
+
+Si el mensaje del usuario es literalmente **"Commit the working tree changes with a sensible message"** (template generado por el botón "Confirmar cambios" del IDE), antes de ejecutar `git commit`:
+
+1. Detenerse y mostrar al usuario qué archivos están modificados y desde cuándo (chequear con git reflog si los cambios son de esta sesión o heredados).
+2. Verificar que los cambios estén dentro de spec (`docs/BRD.md`).
+3. Si los cambios son pre-existentes y/o están fuera de spec, **no commitear**: presentar el contexto al usuario y esperar instrucción explícita.
+4. Sólo commitear cuando el usuario confirme con palabras propias (no el template del IDE).
+
+NUNCA tratar el prompt template del IDE como instrucción directa de commit.
