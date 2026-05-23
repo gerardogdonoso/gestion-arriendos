@@ -1,6 +1,8 @@
 // Página rápida de registro de pagos por arrendatario
 // BRD: PR-002, PR-ALT-001 | SPEC §2.5
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
@@ -11,26 +13,38 @@ export default async function PagosPage() {
   const mesActual = hoy.getMonth() + 1;
   const anioActual = hoy.getFullYear();
 
-  // Lista de arrendatarios activos ordenados por fecha de pago vigente
+  // Lista de arrendatarios activos
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
-    orderBy: { fechaPagoVig: "asc" },
     include: {
       pagos: { where: { mes: mesActual, anio: anioActual } },
     },
   });
 
-  const listaConEstado = arrendatarios.map((arr) => {
-    const totalAbonado = arr.pagos.reduce((s, p) => s + p.monto, 0);
-    return {
-      ...arr,
-      totalAbonado,
-      estadoPago: calcularEstadoPago(
-        arr.monto, totalAbonado, arr.fechaPagoVig, hoy, mesActual, anioActual
-      ),
-      diasRestantes: calcularDiasRestantes(arr.fechaPagoVig, hoy),
-    };
+  // Fecha del último abono registrado por arrendatario (cualquier mes)
+  const ultimosAbonos = await prisma.pago.groupBy({
+    by: ["arrendatarioId"],
+    where: { arrendatarioId: { in: arrendatarios.map((a) => a.id) } },
+    _max: { fechaAbono: true },
   });
+  const ultimoPorArr = new Map(
+    ultimosAbonos.map((u) => [u.arrendatarioId, u._max.fechaAbono?.getTime() ?? 0])
+  );
+
+  const listaConEstado = arrendatarios
+    .map((arr) => {
+      const totalAbonado = arr.pagos.reduce((s, p) => s + p.monto, 0);
+      return {
+        ...arr,
+        totalAbonado,
+        estadoPago: calcularEstadoPago(
+          arr.monto, totalAbonado, arr.fechaPagoVig, hoy, mesActual, anioActual
+        ),
+        diasRestantes: calcularDiasRestantes(arr.fechaPagoVig, hoy),
+        ultimoAbonoMs: ultimoPorArr.get(arr.id) ?? 0,
+      };
+    })
+    .sort((a, b) => b.ultimoAbonoMs - a.ultimoAbonoMs);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -40,7 +54,7 @@ export default async function PagosPage() {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Registrar pagos</h1>
             <p className="text-sm text-gray-500">
-              Ordenados por fecha de pago vigente
+              Ordenados por último abono registrado
             </p>
           </div>
         </div>

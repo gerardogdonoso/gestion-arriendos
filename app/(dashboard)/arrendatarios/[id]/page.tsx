@@ -27,7 +27,7 @@ export default async function ArrendatarioDetallePage({
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
     include: {
-      pagos: { orderBy: [{ anio: "desc" }, { mes: "desc" }] },
+      pagos: { orderBy: [{ anio: "desc" }, { mes: "desc" }, { fechaAbono: "desc" }] },
       prorrogas: { orderBy: { createdAt: "desc" } },
     },
   });
