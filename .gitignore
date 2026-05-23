@@ -44,3 +44,10 @@ next-env.d.ts
 .idea/
 
 .vercel
+
+# Claude Code (local-only)
+.claude/settings.local.json
+.claude/worktrees/
+
+# mcp-sentinel
+.security/
