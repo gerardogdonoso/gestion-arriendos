@@ -69,7 +69,13 @@
 - `[RN-001]` Una habitación solo puede tener un arrendatario activo a la vez
 - `[RN-002]` La fecha de entrada original no se modifica bajo ninguna circunstancia, ni con prórroga temporal ni permanente
 - `[RN-003]` La fecha de salida se calcula siempre desde la fecha de entrada original
-- `[RN-004]` Penalización por prórroga permanente: `monto mensual ÷ 30 × días de atraso`. Los **días de atraso** son la diferencia, en días, entre la **nueva fecha de pago** (fecha completa) y la **próxima fecha de pago esperada** según el ancla del calendario. Si el resultado es ≤ 0, la multa es $0 (la nueva fecha es igual o anterior a la esperada). El **ancla** es la `nuevaFechaPago` de la última prórroga permanente con `penalizacionPagada = true`; si no existe ninguna, el ancla se deriva de `fechaEntrada` + `fechaPagoOrig` (primer vencimiento en o después de la entrada). La `fechaEntrada` pasa a ser dato puramente histórico una vez que existe al menos una prórroga permanente pagada. Las prórrogas temporales no afectan el ancla.
+- `[RN-004]` Penalización por prórroga permanente: `monto mensual ÷ 30 × díasDeAtraso`. La implementación, signaturas y casos de borde están en `SPEC.md` §5.2 — **fuente única**. Resumen ejecutivo:
+  - **Días de atraso** = `max(0, nuevaFechaPago − proximaFechaEsperada)` calculado desde el ancla del calendario.
+  - **Ancla** = `nuevaFechaPago` de la última prórroga permanente con `penalizacionPagada = true`; si no existe ninguna, se deriva de `fechaEntrada` + `fechaPagoOrig` (primer vencimiento ≥ entrada).
+  - Las prórrogas **temporales** no afectan el ancla.
+  - Una vez existe al menos una prórroga permanente pagada, `fechaEntrada` pasa a ser sólo dato histórico (el ancla la reemplaza).
+  - Si días de atraso ≤ 0, multa = $0.
+  - Tests verdes que documentan los escenarios: `lib/negocio/penalizacion.test.ts` (16 tests).
 - `[RN-005]` La penalización aplica solo al registrar prórroga permanente, no en temporal
 - `[RN-006]` Penalización y pago mensual son registros independientes — la deuda no bloquea ni incrementa el pago mensual
 - `[RN-007]` El historial de pagos pertenece al arrendatario — viaja con él si cambia de habitación
@@ -101,7 +107,17 @@
 
 - `[DA-008]` Fecha de cada abono
 - `[DA-009]` Monto de cada abono
-- `[DA-010]` Estado semáforo: 🟢 pagado completo / 🟡 abono parcial / 🔴 impago
+- `[DA-010]` **Estado semáforo** — 3 estados deterministas (alineados con `lib/negocio/semaforo.ts`):
+
+  | Color | String en código | Condición exacta |
+  |---|---|---|
+  | 🟢 Verde | `"pagado"` | `totalAbonado >= montoEsperado` **O BIEN** `totalAbonado === 0` y aún no llegó el día de pago (no hay deuda exigible) |
+  | 🟡 Amarillo | `"parcial"` | `0 < totalAbonado < montoEsperado` |
+  | 🔴 Rojo | `"vencido"` | `totalAbonado === 0` y `hoyChile >= díaDePagoVigente` (comparación fecha-solo en `America/Santiago`) |
+
+  **Notas para implementadores**:
+  - No existe estado `"impago"` en el código. El verde cubre "aún no debe pagar" y "ya pagó"; la distinción visual entre ambos casos es responsabilidad del componente UI (mostrar `diasRestantes`).
+  - La comparación de fechas se hace en TZ `America/Santiago` (Vercel corre en UTC). Ver `lib/negocio/semaforo.ts:ymdEnChile()` y tests en `lib/negocio/semaforo.test.ts`.
 
 ### Prórrogas
 

@@ -11,12 +11,16 @@ El archivo `docs/BRD.md` es la fuente única de verdad de este proyecto.
 - Trabajar por fases y por tareas pequeñas.
 - No avanzar a otra tarea sin terminar y validar la actual.
 
-## Stack
-- **Framework:** Next.js 14+ con App Router
-- **Base de datos:** SQLite + Prisma ORM
-- **Estilos:** Tailwind CSS
-- **Componentes:** shadcn/ui
-- **Alertas:** WhatsApp Meta API
+## Stack (estado real, verificar contra `package.json` antes de asumir)
+- **Framework:** Next.js 16 (App Router) + React 19
+- **Base de datos:** PostgreSQL (Neon serverless en producción) · SQLite (dev local con `prisma migrate dev`)
+- **ORM:** Prisma 6
+- **Estilos:** Tailwind CSS 3.4
+- **Auth:** Cookie httpOnly firmada con HMAC-SHA256 + middleware Edge (`middleware.ts` + `lib/auth.ts`)
+- **Deploy:** Vercel (auto-deploy desde `main`)
+- **Tests:** Vitest 2 (`npm test` → 35/35 verde)
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) — typecheck + tests en cada push
+- **Alertas:** WhatsApp Cloud API (Meta)
 
 ## Estructura de carpetas clave
 - `app/` — páginas y rutas (Next.js App Router)
@@ -40,10 +44,17 @@ El archivo `docs/BRD.md` es la fuente única de verdad de este proyecto.
 - RN-011: No se pueden registrar pagos de meses FUTUROS
 - RN-013: Los pagos no se pueden ELIMINAR, solo editar
 
-## Semáforo de pagos (DA-010)
-- 🟢 Verde = pagado completo
-- 🟡 Amarillo = abono parcial (pago incompleto)
-- 🔴 Rojo = impago
+## Semáforo de pagos (DA-010 — verdad: `lib/negocio/semaforo.ts`)
+
+3 estados deterministas. Ver tabla completa en `docs/BRD.md` §6 DA-010.
+
+| Color | String en código | Cuándo |
+|---|---|---|
+| 🟢 Verde | `"pagado"` | `montoAbonado >= montoEsperado` o aún no llegó el día de pago |
+| 🟡 Amarillo | `"parcial"` | hay abono parcial (`0 < montoAbonado < montoEsperado`) |
+| 🔴 Rojo | `"vencido"` | sin abono y ya pasó el día de pago (TZ Chile) |
+
+**No existe** `"impago"` como string en el código. El verde cubre dos sub-casos.
 
 ## Variables de entorno requeridas
 Ver `.env.example` para todas las variables necesarias.
@@ -64,3 +75,25 @@ Si el mensaje del usuario es literalmente **"Commit the working tree changes wit
 4. Sólo commitear cuando el usuario confirme con palabras propias (no el template del IDE).
 
 NUNCA tratar el prompt template del IDE como instrucción directa de commit.
+
+---
+
+## Iteraciones y decisiones técnicas registradas
+
+Decisiones tomadas durante la implementación que no son obvias leyendo sólo el BRD/SPEC. Cada una documenta el **porqué**, no sólo el **qué**.
+
+### TZ Chile en cálculo de semáforo (`lib/negocio/semaforo.ts`)
+- **Problema:** Vercel corre en UTC. `new Date(2026, 4, 15)` se interpretaba como medianoche UTC; en Chile (UTC-4 en mayo) marcaba pagos como vencidos 4 horas antes de la medianoche local real.
+- **Solución:** computar fecha-solo en `America/Santiago` con `Intl.DateTimeFormat` + comparar como enteros `YYYYMMDD`. Ver helper `ymdEnChile()`.
+- **Test que lo prueba:** `lib/negocio/semaforo.test.ts` — caso "límite 00:00 TZ Chile".
+
+### Penalización irreversible (RN-016)
+- **Por qué:** el ancla del calendario debe ser estable. Si se permitiera deshacer el pago de una penalización, el cálculo de la siguiente prórroga quedaría inconsistente (cambiaría retroactivamente el ancla).
+- **Consecuencia operativa:** no existe endpoint `DELETE /api/prorrogas/[id]/pagar` ni `PATCH` que revierta `penalizacionPagada` de `true` a `false`.
+
+### Middleware Edge con HMAC-SHA256 sin dependencias
+- **Por qué:** el middleware de Next.js corre en Edge runtime (no Node), no se puede usar `crypto` de Node. Web Crypto API está disponible y no requiere instalar JWT libs.
+- **Trade-off:** firmamos manualmente con `crypto.subtle`. Más código pero cero dependencias y compatible con Edge.
+
+### Separación cross-proyecto
+- Este repo (`gestion-arriendos`) y el repo hermano (`sistema-acceso-energia`) viven como sibling dirs pero son **proyectos independientes**: distintos stacks, distintos remotes, distintas fuentes de verdad (`docs/BRD.md` aquí, `PreFase1_v2_1.md` allá). Cuando se trabaje en este repo, no mezclar referencias al otro.

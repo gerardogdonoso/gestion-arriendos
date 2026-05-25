@@ -67,7 +67,7 @@ type HabitacionVista = {
   arrendatario?: {
     id: number
     nombre: string
-    estadoPago: 'pagado' | 'parcial' | 'impago' | 'vencido'
+    estadoPago: 'pagado' | 'parcial' | 'vencido'
     diasRestantes: number  // días hasta fecha de pago vigente (negativo = vencido)
   }
 }
@@ -163,14 +163,14 @@ type ArrendatarioDetalle = {
   fechaPagoVig: number      // día vigente
   monto: number
   estado: 'activo' | 'baja'
-  estadoPagoMesActual: 'pagado' | 'parcial' | 'impago' | 'vencido'
+  estadoPagoMesActual: 'pagado' | 'parcial' | 'vencido'
   diasRestantes: number
   pagosPorMes: {
     mes: number
     anio: number
     abonos: { id: number; monto: number; fechaAbono: string }[]
     totalAbonado: number
-    estadoPago: 'pagado' | 'parcial' | 'impago'
+    estadoPago: 'pagado' | 'parcial' | 'vencido'
   }[]
   prorrogaActiva?: {
     tipo: 'temporal' | 'permanente'
@@ -276,7 +276,7 @@ type ResumenRecaudacion = {
       habitacion: number
       monto: number       // monto acordado ese mes
       abonado: number
-      estado: 'pagado' | 'parcial' | 'impago'
+      estado: 'pagado' | 'parcial' | 'vencido'
     }[]
   }[]
 }
@@ -321,7 +321,7 @@ type Props = {
 ```ts
 // components/pagos/SemaforoEstado.tsx
 type Props = {
-  estado: 'pagado' | 'parcial' | 'impago' | 'vencido' | 'libre'
+  estado: 'pagado' | 'parcial' | 'vencido' | 'libre'  // 'libre' = habitación sin arrendatario
   size?: 'sm' | 'md' | 'lg'   // default: 'md'
   showLabel?: boolean          // default: false
 }
@@ -727,19 +727,25 @@ Endpoint que ejecuta Vercel Cron diariamente a las 9:00 AM.
 // BRD: DA-010, RN-009
 
 // Calcula estado de pago de un arrendatario en un mes dado
+// Firma REAL (ver lib/negocio/semaforo.ts). El orden de args coincide con la
+// implementación; tests en lib/negocio/semaforo.test.ts validan la lógica.
 calcularEstadoPago(
-  totalAbonado: number,
   montoEsperado: number,
-  fechaPagoVig: number,   // día del mes
-  mes: number,
-  anio: number,
-  hoy: Date = new Date()
-): 'pagado' | 'parcial' | 'impago' | 'vencido'
-// Lógica:
-// - pagado:  totalAbonado >= montoEsperado
-// - parcial: 0 < totalAbonado < montoEsperado
-// - impago:  totalAbonado === 0 y fecha de pago AÚN no vencida
-// - vencido: totalAbonado === 0 y fecha de pago YA pasó
+  montoAbonado: number,
+  fechaPagoVig: number,    // día del mes (1-31)
+  hoy: Date,
+  mes: number,             // 1-12
+  anio: number
+): 'pagado' | 'parcial' | 'vencido'
+// Lógica (3 estados, NO 4 — alineado con BRD §6 DA-010):
+// - 'pagado':  montoAbonado >= montoEsperado
+//              O BIEN montoAbonado === 0 y fechaDePagoVig aún no llegó (no hay deuda exigible)
+// - 'parcial': 0 < montoAbonado < montoEsperado
+// - 'vencido': montoAbonado === 0 y hoyChile >= fechaDePagoVig (fecha-solo en America/Santiago)
+//
+// Importante: NO existe estado 'impago' como string distinto. El verde cubre
+// dos sub-casos visualmente (ya pagó / aún no debe pagar); el componente UI
+// usa `calcularDiasRestantes` si necesita distinguirlos.
 
 // Calcula días restantes hasta fecha de pago
 calcularDiasRestantes(
