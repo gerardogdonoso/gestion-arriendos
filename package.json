@@ -1,6 +1,13 @@
 {
   "name": "gestion-arriendos",
   "version": "0.1.0",
+  "description": "App web de gestión de arriendos mensuales — Next.js 16 + Prisma + PostgreSQL, deployada en Vercel.",
+  "author": "Gerardo Donoso Bravo <janogd@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gerardogdonoso/gestion-arriendos.git"
+  },
   "private": true,
   "scripts": {
     "postinstall": "prisma generate",
@@ -8,6 +15,9 @@
     "build": "prisma migrate deploy && next build",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio"
@@ -22,12 +32,14 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^2.1.0",
     "autoprefixer": "^10.0.1",
     "eslint": "^10.4.0",
     "eslint-config-next": "^16.2.6",
     "postcss": "^8",
     "prisma": "^6.0.0",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^2.1.0"
   }
 }
