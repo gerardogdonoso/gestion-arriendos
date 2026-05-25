@@ -875,6 +875,53 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 
 ---
 
+### 5.7 `lib/validaciones/*` — Validadores deterministas
+
+Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Implementadas en `lib/validaciones/pagos.ts`, tests verdes en `lib/validaciones/pagos.test.ts` (7 tests).
+
+```ts
+// RN-011: No se pueden registrar pagos de meses futuros.
+// RN-012: Sí se permiten pagos retroactivos (meses pasados o el actual).
+// Implementación: lib/validaciones/pagos.ts
+validarMesPago(
+  mes: number,        // 1-12
+  anio: number,       // ej. 2026
+  hoy: Date = new Date()
+): { valido: boolean; error?: string }
+// Pseudocódigo determinista:
+//   mesActual  = hoy.getMonth() + 1
+//   anioActual = hoy.getFullYear()
+//   si (anio > anioActual) → futuro
+//   si (anio == anioActual && mes > mesActual) → futuro
+//   en otro caso → válido
+// Tabla de casos límite (asumiendo hoy = 2026-05-15):
+//   (5,  2026) → válido (mes actual)
+//   (4,  2026) → válido (retroactivo, RN-012)
+//   (12, 2025) → válido (retroactivo, año anterior)
+//   (6,  2026) → INVÁLIDO (mes futuro mismo año)
+//   (1,  2027) → INVÁLIDO (año futuro)
+
+// RN-001: Una habitación = un arrendatario activo a la vez.
+// CB-007: El sistema bloquea la asignación si la habitación está ocupada.
+// Implementación: lib/validaciones/pagos.ts
+validarHabitacionDisponible(
+  piso: number,
+  habitacion: number,
+  ocupadas: { piso: number; habitacion: number }[]
+): { valido: boolean; error?: string }
+// Pseudocódigo:
+//   si existe (p, h) en ocupadas con p==piso && h==habitacion → ocupada
+//   error debe contener "ocupada" y "RN-001" para trazabilidad
+```
+
+**Patrón obligatorio para nuevos validadores**:
+1. Función pura, sin DB, sin `Date.now()` no parametrizable.
+2. Retorna `{ valido: boolean; error?: string }`.
+3. El error cita el ID de la regla (`RN-XXX` o `CB-XXX`) para trazabilidad.
+4. Test asociado en `lib/validaciones/*.test.ts` con casos límite explícitos.
+
+---
+
 ## 6. Cron de alertas
 
 **BRD:** AL-005, PR-005, RN-009, CA-001, CB-003, CA-004

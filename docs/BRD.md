@@ -206,17 +206,25 @@
 
 ## §14. Criterios de aceptación (Dado / Cuando / Entonces)
 
+Cada CA tiene **método de verificación explícito** para que un agente o QA pueda validar sin ambigüedad.
+
 - `[CA-001]` **Dado** que es 1 día antes de la fecha de pago de Alexander, **Cuando** el sistema ejecuta las alertas diarias, **Entonces** Alexander y el administrador reciben un mensaje automático con el recordatorio de pago.
+  - **Verificación:** correr `GET /api/alertas/cron` con `hoy` simulado a `fechaPagoVig − 1 día`. Inspeccionar logs del cron handler (`app/api/alertas/cron/route.ts`): debe loggear 2 envíos (arrendatario + admin). Si hay `WHATSAPP_TOKEN` configurado, la API de Meta debe responder 200.
 
 - `[CA-002]` **Dado** que Alexander pagó $100.000 de un arriendo de $150.000, **Cuando** el administrador registra el abono, **Entonces** la habitación de Alexander aparece en 🟡 amarillo con el saldo pendiente visible.
+  - **Verificación:** `POST /api/pagos` con `{ monto: 100000, ... }` para Alexander en su mes vigente. Verificar en `GET /api/habitaciones` que su `estadoPago === "parcial"` y `montoPendiente === 50000`. Test cubierto por la lógica de `calcularEstadoPago` (ver `lib/negocio/semaforo.test.ts`).
 
 - `[CA-003]` **Dado** que Alexander comunicó que su nueva fecha de pago será permanentemente el día 15 en vez del día 5, **Cuando** el administrador registra prórroga permanente, **Entonces** el sistema calcula la penalización por los 10 días corridos y la registra como deuda separada del pago mensual.
+  - **Verificación:** `POST /api/prorrogas` con `{ tipo: "permanente", nuevaFechaPago: "<día 15>" }`. Confirmar en respuesta que `deudaPenalizacion === monto / 30 × 10`. Tests deterministas: `lib/negocio/penalizacion.test.ts` (16 pasando) incluyen este caso.
 
 - `[CA-004]` **Dado** que termina el mes sin que se haya registrado pago ni prórroga para una habitación, **Cuando** el sistema detecta la fecha de cierre de mes, **Entonces** el administrador recibe una alerta y la habitación aparece en estado "fecha de pago vencida".
+  - **Verificación:** simular `hoy = fechaPagoVig + 1 día` sin pago registrado. Llamar `calcularEstadoPago(...)` debe retornar `"vencido"`. Cron de alertas (`/api/alertas/cron`) debe enviar 1 mensaje al admin. Habitación en `GET /api/habitaciones` aparece con `estadoPago: "vencido"`.
 
 - `[CA-005]` **Dado** que el administrador intenta asignar un arrendatario a la habitación 7 que está ocupada, **Cuando** intenta confirmar la asignación, **Entonces** el sistema bloquea la acción e indica que debe dar de baja al ocupante actual primero.
+  - **Verificación:** `POST /api/arrendatarios` con `{ piso: X, habitacion: 7 }` cuando ya existe un activo allí. Debe retornar HTTP 422 con error que contenga "ocupada" y "RN-001". Validador: `validarHabitacionDisponible` en `lib/validaciones/pagos.ts` (test verde en `lib/validaciones/pagos.test.ts`).
 
 - `[CA-006]` **Dado** que el administrador abre el dashboard de recaudación en abril, **Cuando** carga la vista, **Entonces** ve el total recaudado en el año hasta abril y el desglose mensual con lo recaudado y lo pendiente de cada mes.
+  - **Verificación:** `GET /api/recaudacion?anio=2026` retorna `{ totalAnual, meses: [{ mes, recaudado, pendiente, porcentaje }] }`. Para `mes=4` con un arrendatario que abonó parcial y otro completo, los totales deben sumar correctamente. Componente `RecaudacionDashboard` consume esta estructura.
 
 ---
 
