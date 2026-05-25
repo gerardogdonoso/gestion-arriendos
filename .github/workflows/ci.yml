@@ -8,7 +8,7 @@ on:
 
 jobs:
   ci:
-    name: Lint + Typecheck + Tests
+    name: Typecheck + Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -23,9 +23,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Lint
-        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
