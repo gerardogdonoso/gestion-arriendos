@@ -57,9 +57,19 @@ export default function PagoForm({
     setForm((prev) => ({ ...prev, [name]: nuevoValor }));
     setError(null);
 
-    // Warning si el monto supera lo pendiente
-    if (name === "monto" && parseMonto(value) > pendiente && pendiente > 0) {
-      setWarning(`El monto supera lo pendiente ($${pendiente.toLocaleString("es-CL")}). Se registrará igual.`);
+    // RN-017: bloquear sobrepago en el cliente (la API también lo valida).
+    if (name === "monto" && parseMonto(value) > pendiente) {
+      if (pendiente === 0) {
+        setWarning(
+          `Este mes ya está completo ($${montoEsperado.toLocaleString("es-CL")} abonado). ` +
+            `Cambia el mes (anticipo del próximo) para registrar este abono.`
+        );
+      } else {
+        setWarning(
+          `El abono supera lo pendiente ($${pendiente.toLocaleString("es-CL")}). ` +
+            `Reduce el monto o usa otro mes (anticipo).`
+        );
+      }
     } else {
       setWarning(null);
     }
@@ -105,13 +115,28 @@ export default function PagoForm({
     "w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
   const labelClass = "block text-sm font-medium text-gray-700 mb-1";
 
-  // Si el año seleccionado es anterior al actual, mostrar los 12 meses;
-  // si es el año actual, solo hasta el mes actual.
+  // RN-011 (extendida): 12 meses adelante permitidos.
+  // Año pasado → los 12 meses. Año actual → los 12 meses (incluye anticipos).
+  // Año futuro → solo meses dentro del rango [hoy + 12 meses].
   const anioSeleccionado = Number(form.anio);
-  const mesesDisponibles = Array.from(
-    { length: anioSeleccionado < anioActual ? 12 : mesActual },
-    (_, i) => i + 1
-  );
+  let mesesDisponibles: number[];
+  if (anioSeleccionado < anioActual) {
+    mesesDisponibles = Array.from({ length: 12 }, (_, i) => i + 1);
+  } else if (anioSeleccionado === anioActual) {
+    mesesDisponibles = Array.from({ length: 12 }, (_, i) => i + 1);
+  } else if (anioSeleccionado === anioActual + 1) {
+    // hasta el mismo mes del año siguiente (12 meses adelante)
+    mesesDisponibles = Array.from({ length: mesActual }, (_, i) => i + 1);
+  } else {
+    mesesDisponibles = [];
+  }
+
+  // Bloqueo de submit si el abono excede lo pendiente (RN-017).
+  // Sólo aplica si el mes seleccionado es el "vigente" (mesActual/anioActual).
+  // Para anticipos a otros meses, no podemos predecir el total — la API valida.
+  const esMesVigente =
+    Number(form.mes) === mesActual && Number(form.anio) === anioActual;
+  const submitBloqueado = esMesVigente && parseMonto(form.monto) > pendiente;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -177,7 +202,11 @@ export default function PagoForm({
       </div>
 
       {warning && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-700">
+        <div className={`border rounded-lg px-3 py-2 text-xs ${
+          submitBloqueado
+            ? "bg-red-50 border-red-200 text-red-700"
+            : "bg-yellow-50 border-yellow-200 text-yellow-700"
+        }`}>
           {warning}
         </div>
       )}
@@ -194,8 +223,8 @@ export default function PagoForm({
             Cancelar
           </button>
         )}
-        <button type="submit" disabled={loading}
-          className="flex-1 bg-blue-600 text-white rounded-lg py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
+        <button type="submit" disabled={loading || submitBloqueado}
+          className="flex-1 bg-blue-600 text-white rounded-lg py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
           {loading ? "Registrando..." : "Registrar abono"}
         </button>
       </div>

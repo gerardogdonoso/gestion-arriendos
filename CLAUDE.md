@@ -97,3 +97,10 @@ Decisiones tomadas durante la implementación que no son obvias leyendo sólo el
 
 ### Separación cross-proyecto
 - Este repo (`gestion-arriendos`) y el repo hermano (`sistema-acceso-energia`) viven como sibling dirs pero son **proyectos independientes**: distintos stacks, distintos remotes, distintas fuentes de verdad (`docs/BRD.md` aquí, `PreFase1_v2_1.md` allá). Cuando se trabaje en este repo, no mezclar referencias al otro.
+
+### RN-011 extendida + RN-017 (mayo 2026): anticipos y sobrepago
+- **Antes:** RN-011 prohibía cualquier pago de mes futuro. No había validación de sobrepago — el form mostraba warning amarillo pero la API aceptaba.
+- **Caso real disparador:** un arrendatario adelantó el pago del mes siguiente; el form no permitía elegir junio en mayo, y el abono extra se acumuló al mes vigente generando $300k/$150k.
+- **Decisión:** RN-011 ahora permite anticipos hasta 12 meses adelante. RN-017 nueva: bloquea sobrepago (server y cliente). Modelo de abonos sigue siendo el mismo — cada abono lleva su `mes/anio` destino; no hay tabla "anticipos" separada.
+- **Implementación:** `lib/validaciones/pagos.ts` (`validarMesPago` extendida + `validarSobrepago` nueva) + API POST/PUT en `app/api/pagos/route.ts` y `[id]/route.ts`. Tests: `lib/validaciones/pagos.test.ts` (44/44 verde).
+- **UX paralelo:** `AbonoItem` ahora muestra el botón ✎ siempre visible (antes oculto con `opacity-0 group-hover` — invisible en mobile).

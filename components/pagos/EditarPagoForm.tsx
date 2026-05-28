@@ -86,7 +86,15 @@ export default function EditarPagoForm({ pago, onCancel, onSuccess }: Props) {
     "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
   const labelClass = "block text-xs font-medium text-gray-700 mb-1";
 
-  const mesesDisponibles = Array.from({ length: anioActual === Number(form.anio) ? mesActual : 12 }, (_, i) => i + 1);
+  // RN-011 (extendida): permite anticipos hasta 12 meses adelante.
+  // Año pasado o actual → los 12 meses. Año siguiente → hasta mesActual.
+  const anioSel = Number(form.anio);
+  const mesesDisponibles =
+    anioSel <= anioActual
+      ? Array.from({ length: 12 }, (_, i) => i + 1)
+      : anioSel === anioActual + 1
+      ? Array.from({ length: mesActual }, (_, i) => i + 1)
+      : [];
 
   return (
     <form onSubmit={handleSubmit} className="bg-blue-50 border border-blue-200 rounded-lg p-3 mt-2 space-y-3">

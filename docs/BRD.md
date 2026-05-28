@@ -82,12 +82,13 @@
 - `[RN-008]` Cambio de monto aplica desde ese mes en adelante; historial previo conserva montos originales
 - `[RN-009]` La alerta se envía 1 día antes de la fecha de pago vigente (prórroga si aplica, original si no)
 - `[RN-010]` Al cambiar de habitación: todos los datos viajan con el arrendatario. El sistema bloquea la asignación si la habitación destino está ocupada. El monto lo define el administrador en el momento del cambio
-- `[RN-011]` No se pueden registrar pagos de meses futuros
+- `[RN-011]` Los abonos pueden registrarse para el mes actual, meses pasados (retroactivos, ver RN-012) o meses futuros hasta **12 meses adelante** (anticipos). El sistema valida que `mes/anio` esté en la ventana `[hoy − ∞, hoy + 12 meses]`. Mas allá de 12 meses futuro → rechazo con error claro.
 - `[RN-012]` Los pagos pueden registrarse con fecha retroactiva
 - `[RN-013]` Los pagos no se pueden eliminar, solo editar
 - `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan
 - `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
+- `[RN-017]` **Sobrepago bloqueado**: el sistema rechaza un abono si `totalAbonadoActual(mes,anio) + montoAbonoNuevo > montoEsperado(arrendatario, mes, anio)`. El usuario debe reducir el monto o elegir otro mes (anticipo, RN-011). Previene errores operativos como registrar dos veces el mismo pago. Implementado en `lib/validaciones/pagos.ts:validarSobrepago` (ver SPEC §5.7).
 
 ---
 

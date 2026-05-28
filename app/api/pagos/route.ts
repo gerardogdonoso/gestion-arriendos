@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { validarMesPago } from "@/lib/validaciones/pagos";
+import { validarMesPago, validarSobrepago } from "@/lib/validaciones/pagos";
 import { LIMITES, anioMax } from "@/lib/validaciones/limites";
 
 export async function POST(request: Request) {
@@ -61,6 +61,17 @@ export async function POST(request: Request) {
         { error: "Arrendatario no encontrado" },
         { status: 404 }
       );
+    }
+
+    // RN-017: bloquear sobrepago
+    const abonosDelMes = await prisma.pago.findMany({
+      where: { arrendatarioId: Number(arrendatarioId), mes: mesNum, anio: anioNum },
+      select: { monto: true },
+    });
+    const totalAbonadoActual = abonosDelMes.reduce((s, p) => s + p.monto, 0);
+    const valSobrepago = validarSobrepago(montoNum, arrendatario.monto, totalAbonadoActual);
+    if (!valSobrepago.valido) {
+      return NextResponse.json({ error: valSobrepago.error }, { status: 422 });
     }
 
     const pago = await prisma.pago.create({

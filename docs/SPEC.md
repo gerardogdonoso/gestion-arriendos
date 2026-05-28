@@ -880,8 +880,9 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Implementadas en `lib/validaciones/pagos.ts`, tests verdes en `lib/validaciones/pagos.test.ts` (7 tests).
 
 ```ts
-// RN-011: No se pueden registrar pagos de meses futuros.
-// RN-012: Sí se permiten pagos retroactivos (meses pasados o el actual).
+// RN-011 (extendida mayo 2026): se permiten meses pasados, actual, o futuros
+//        hasta 12 meses adelante (anticipos).
+// RN-012: Sí se permiten pagos retroactivos.
 // Implementación: lib/validaciones/pagos.ts
 validarMesPago(
   mes: number,        // 1-12
@@ -889,17 +890,44 @@ validarMesPago(
   hoy: Date = new Date()
 ): { valido: boolean; error?: string }
 // Pseudocódigo determinista:
-//   mesActual  = hoy.getMonth() + 1
+//   mesActual  = hoy.getMonth() + 1        // 1-12
 //   anioActual = hoy.getFullYear()
-//   si (anio > anioActual) → futuro
-//   si (anio == anioActual && mes > mesActual) → futuro
-//   en otro caso → válido
+//   // Calcular límite superior (12 meses adelante)
+//   limiteMesTotal = mesActual + 12        // ej. 5 + 12 = 17
+//   limiteAnio     = anioActual + Math.floor((limiteMesTotal - 1) / 12)
+//   limiteMes      = ((limiteMesTotal - 1) % 12) + 1
+//   // Comparar (anio, mes) <= (limiteAnio, limiteMes)
+//   si (anio, mes) > (limiteAnio, limiteMes) → INVÁLIDO ("fuera de rango: máx 12 meses adelante")
+//   sino → válido
 // Tabla de casos límite (asumiendo hoy = 2026-05-15):
 //   (5,  2026) → válido (mes actual)
 //   (4,  2026) → válido (retroactivo, RN-012)
 //   (12, 2025) → válido (retroactivo, año anterior)
-//   (6,  2026) → INVÁLIDO (mes futuro mismo año)
-//   (1,  2027) → INVÁLIDO (año futuro)
+//   (6,  2026) → válido (anticipo 1 mes)
+//   (5,  2027) → válido (anticipo 12 meses, límite)
+//   (6,  2027) → INVÁLIDO (13 meses → "fuera de rango: máximo 12 meses adelante")
+//   (1,  2028) → INVÁLIDO (más de un año)
+
+// RN-017: Bloquea sobrepago. El total abonado en (mes, anio) no puede
+// superar el montoEsperado del arrendatario para ese mes.
+// Implementación: lib/validaciones/pagos.ts
+validarSobrepago(
+  montoAbonoNuevo: number,
+  montoEsperado: number,
+  totalAbonadoActual: number   // suma de abonos ya registrados ese mes
+): { valido: boolean; error?: string }
+// Pseudocódigo:
+//   si totalAbonadoActual + montoAbonoNuevo > montoEsperado:
+//     error = "El abono supera lo esperado para ese mes (RN-017).
+//              Reduzca el monto o elija otro mes (anticipo)."
+//     return { valido: false, error }
+//   return { valido: true }
+// Casos (montoEsperado = 150000):
+//   (50000, 150000, 0)      → válido (primer abono parcial)
+//   (150000, 150000, 0)     → válido (pago completo)
+//   (100000, 150000, 50000) → válido (completa el mes)
+//   (150000, 150000, 150000) → INVÁLIDO (mes ya completo)
+//   (100000, 150000, 100000) → INVÁLIDO (excede por 50000)
 
 // RN-001: Una habitación = un arrendatario activo a la vez.
 // CB-007: El sistema bloquea la asignación si la habitación está ocupada.

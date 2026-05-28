@@ -3,7 +3,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { validarMesPago } from "@/lib/validaciones/pagos";
+import { validarMesPago, validarSobrepago } from "@/lib/validaciones/pagos";
 import { LIMITES, anioMax } from "@/lib/validaciones/limites";
 
 type Params = { params: Promise<{ id: string }> };
@@ -47,6 +47,29 @@ export async function PUT(request: Request, { params }: Params) {
           { error: "El monto excede el máximo permitido" },
           { status: 400 }
         );
+      }
+    }
+
+    // RN-017: bloquear sobrepago en el destino (considera mes/anio finales y
+    // excluye el propio pago del total previo para no contarlo dos veces).
+    const montoFinal = monto !== undefined ? Number(monto) : pagoActual.monto;
+    const arrendatario = await prisma.arrendatario.findUnique({
+      where: { id: pagoActual.arrendatarioId },
+    });
+    if (arrendatario) {
+      const otrosAbonos = await prisma.pago.findMany({
+        where: {
+          arrendatarioId: arrendatario.id,
+          mes: mesFinal,
+          anio: anioFinal,
+          NOT: { id: pagoId },
+        },
+        select: { monto: true },
+      });
+      const totalSinEste = otrosAbonos.reduce((s, p) => s + p.monto, 0);
+      const valSobrepago = validarSobrepago(montoFinal, arrendatario.monto, totalSinEste);
+      if (!valSobrepago.valido) {
+        return NextResponse.json({ error: valSobrepago.error }, { status: 422 });
       }
     }
 
