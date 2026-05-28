@@ -30,13 +30,14 @@ export default function AbonoItem({ pago }: Props) {
   }
 
   return (
-    <div className="flex justify-between items-center text-xs text-gray-500 pl-2 group">
+    <div className="flex justify-between items-center text-xs text-gray-500 pl-2">
       <span>{new Date(pago.fechaAbono).toLocaleDateString("es-CL")}</span>
       <div className="flex items-center gap-2">
         <span>${pago.monto.toLocaleString("es-CL")}</span>
         <button
           onClick={() => setEditando(true)}
-          className="text-blue-600 hover:text-blue-800 opacity-0 group-hover:opacity-100 transition-opacity text-xs"
+          // Visible siempre (tappeable en mobile, donde no hay hover).
+          className="text-blue-600 hover:text-blue-800 active:text-blue-900 px-1.5 py-0.5 text-sm leading-none rounded hover:bg-blue-50"
           aria-label="Editar abono"
         >
           ✎
