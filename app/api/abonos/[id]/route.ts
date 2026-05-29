@@ -1,4 +1,5 @@
-// API: PUT /api/abonos/[id] — editar abono (no eliminar, RN-013)
+// API: PUT /api/abonos/[id] — editar abono
+// API: DELETE /api/abonos/[id] — eliminar abono
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -50,5 +51,23 @@ export async function PUT(request: Request, { params }: Params) {
   } catch (error) {
     console.error("[PUT /api/abonos/[id]]", error);
     return NextResponse.json({ error: "Error al actualizar abono" }, { status: 500 });
+  }
+}
+
+export async function DELETE(_req: Request, { params }: Params) {
+  try {
+    const { id } = await params;
+    const abonoId = Number(id);
+
+    const abono = await prisma.abono.findUnique({ where: { id: abonoId } });
+    if (!abono) {
+      return NextResponse.json({ error: "Abono no encontrado" }, { status: 404 });
+    }
+
+    await prisma.abono.delete({ where: { id: abonoId } });
+    return NextResponse.json({ data: { id: abonoId } });
+  } catch (error) {
+    console.error("[DELETE /api/abonos/[id]]", error);
+    return NextResponse.json({ error: "Error al eliminar abono" }, { status: 500 });
   }
 }
