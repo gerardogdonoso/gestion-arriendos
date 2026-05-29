@@ -173,22 +173,36 @@ export async function POST(request: Request) {
         },
       });
 
-      // Si hay primer pago, registrarlo para el mes/año de la fecha de entrada
+      // Si hay primer pago, registrar como abono y confirmar el mes de entrada
       if (primerPagoMonto && primerPagoMonto > 0) {
-        await tx.pago.create({
+        await tx.abono.create({
           data: {
             arrendatarioId: arrendatario.id,
-            mes: fechaEntradaDate.getMonth() + 1,
-            anio: fechaEntradaDate.getFullYear(),
             monto: Number(primerPagoMonto),
             fechaAbono: fechaEntradaDate,
           },
         });
+        await tx.pagoMensual.upsert({
+          where: {
+            arrendatarioId_mes_anio: {
+              arrendatarioId: arrendatario.id,
+              mes: fechaEntradaDate.getMonth() + 1,
+              anio: fechaEntradaDate.getFullYear(),
+            },
+          },
+          create: {
+            arrendatarioId: arrendatario.id,
+            mes: fechaEntradaDate.getMonth() + 1,
+            anio: fechaEntradaDate.getFullYear(),
+            monto: Number(primerPagoMonto),
+            confirmadoEn: fechaEntradaDate,
+          },
+          update: {},
+        });
       }
 
       // Backfill automático: si fechaEntrada está en un mes anterior al actual,
-      // crear pagos completos para todos los meses intermedios (asume que el
-      // arrendatario antiguo estuvo pagando normalmente hasta hoy).
+      // confirmar pagos mensuales para todos los meses intermedios.
       const hoy = new Date();
       const entryYear = fechaEntradaDate.getFullYear();
       const entryMonth = fechaEntradaDate.getMonth() + 1;
@@ -199,8 +213,6 @@ export async function POST(request: Request) {
       let bfMonth = entryMonth + 1;
       if (bfMonth > 12) { bfMonth = 1; bfYear++; }
 
-      // Incluir el mes actual si su día de pago ya pasó (asumimos que ya
-      // pagó ese mes — caso de arrendatario antiguo "al día" hasta hoy).
       const incluirMesActual = hoy.getDate() >= Number(fechaPagoOrig);
 
       while (
@@ -208,14 +220,23 @@ export async function POST(request: Request) {
         (bfYear === currentYear && bfMonth < currentMonth) ||
         (incluirMesActual && bfYear === currentYear && bfMonth === currentMonth)
       ) {
-        await tx.pago.create({
-          data: {
+        const bfFecha = new Date(bfYear, bfMonth - 1, arrendatario.fechaPagoOrig);
+        await tx.pagoMensual.upsert({
+          where: {
+            arrendatarioId_mes_anio: {
+              arrendatarioId: arrendatario.id,
+              mes: bfMonth,
+              anio: bfYear,
+            },
+          },
+          create: {
             arrendatarioId: arrendatario.id,
             mes: bfMonth,
             anio: bfYear,
             monto: arrendatario.monto,
-            fechaAbono: new Date(bfYear, bfMonth - 1, arrendatario.fechaPagoOrig),
+            confirmadoEn: bfFecha,
           },
+          update: {},
         });
         bfMonth++;
         if (bfMonth > 12) { bfMonth = 1; bfYear++; }

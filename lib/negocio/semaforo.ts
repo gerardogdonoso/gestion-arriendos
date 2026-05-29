@@ -1,5 +1,10 @@
 // Lógica de semáforo de pagos — DA-010
 // Fuente de verdad: docs/BRD.md §6
+//
+// Estados:
+//   pagado   → PagoMensual confirmado por admin
+//   pendiente → antes del vencimiento, sin confirmar
+//   vencido   → pasó el día de pago, sin confirmar
 
 import type { EstadoPago } from "@/types";
 
@@ -25,39 +30,28 @@ function aEntero(anio: number, mes: number, dia: number): number {
 
 /**
  * Determina el estado semáforo de pago para un arrendatario en un mes dado.
- * DA-010: 🟢 pagado | 🟡 parcial | 🔴 impago | vencido
+ * DA-010: 🟢 pagado | 🟡 pendiente | 🔴 vencido
  *
- * @param montoEsperado - Monto mensual acordado (DA-006)
- * @param montoAbonado - Suma de abonos registrados para el mes (DA-009)
- * @param fechaPagoVig - Día del mes de la fecha de pago vigente
- * @param hoy - Fecha actual para comparación
- * @param mes - Mes evaluado
- * @param anio - Año evaluado
+ * @param fechaPagoVig  - Día del mes de la fecha de pago vigente
+ * @param hoy          - Fecha actual para comparación
+ * @param mes          - Mes evaluado
+ * @param anio         - Año evaluado
+ * @param pagoConfirmado - true si existe PagoMensual confirmado para ese mes
  */
 export function calcularEstadoPago(
-  montoEsperado: number,
-  montoAbonado: number,
   fechaPagoVig: number,
   hoy: Date,
   mes: number,
-  anio: number
+  anio: number,
+  pagoConfirmado: boolean
 ): EstadoPago {
-  // Pago completo
-  if (montoAbonado >= montoEsperado) return "pagado";
+  if (pagoConfirmado) return "pagado";
 
-  // Sin ningún pago
-  if (montoAbonado === 0) {
-    // Comparar fecha-solo en TZ Chile: vencido a partir de 00:00 del día de pago.
-    const h = ymdEnChile(hoy);
-    if (aEntero(h.anio, h.mes, h.dia) >= aEntero(anio, mes, fechaPagoVig)) {
-      return "vencido";
-    }
-    // Antes del vencimiento sin pago → no hay deuda exigible aún → verde
-    return "pagado";
+  const h = ymdEnChile(hoy);
+  if (aEntero(h.anio, h.mes, h.dia) >= aEntero(anio, mes, fechaPagoVig)) {
+    return "vencido";
   }
-
-  // Abono parcial
-  return "parcial";
+  return "pendiente";
 }
 
 /**
@@ -69,7 +63,6 @@ export function calcularDiasRestantes(
   hoy: Date
 ): number {
   const h = ymdEnChile(hoy);
-  // UTC para diferencia estable en días sin DST drift
   const hoyUtc  = Date.UTC(h.anio, h.mes - 1, h.dia);
   const pagoUtc = Date.UTC(h.anio, h.mes - 1, fechaPagoVig);
   return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));

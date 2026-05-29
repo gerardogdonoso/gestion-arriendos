@@ -32,8 +32,9 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
     include: {
-      pagos: {
+      pagosMensuales: {
         where: { mes: mesActual, anio: anioActual },
+        take: 1,
       },
       prorrogas: {
         where: {
@@ -72,8 +73,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
         anioActual
       );
 
-      const totalAbonado = arrendatario.pagos.reduce((sum, p) => sum + p.monto, 0);
-      const mesActualPagado = totalAbonado >= arrendatario.monto;
+      const mesActualPagado = arrendatario.pagosMensuales.length > 0;
 
       return {
         piso,
@@ -83,12 +83,11 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
           id: arrendatario.id,
           nombre: arrendatario.nombre,
           estadoPago: calcularEstadoPago(
-            arrendatario.monto,
-            totalAbonado,
             fechaPagoVig,
             hoy,
             mesActual,
-            anioActual
+            anioActual,
+            mesActualPagado
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado),
         },
@@ -109,10 +108,10 @@ export default async function HabitacionGrid() {
           <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Pagado
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Parcial
+          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Pendiente
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Impago
+          <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-gray-400 inline-block" /> Libre

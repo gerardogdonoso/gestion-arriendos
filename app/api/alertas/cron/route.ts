@@ -126,11 +126,11 @@ export async function GET(request: Request) {
       const mesActual = hoy.getMonth() + 1;
       const anioActual = hoy.getFullYear();
 
-      // Arrendatarios activos sin pagos del mes actual
+      // Arrendatarios activos sin pago confirmado del mes actual
       const todosActivos = await prisma.arrendatario.findMany({
         where: { estado: "activo" },
         include: {
-          pagos: { where: { mes: mesActual, anio: anioActual } },
+          pagosMensuales: { where: { mes: mesActual, anio: anioActual } },
           prorrogas: {
             where: { tipo: "temporal", mes: mesActual, anio: anioActual },
           },
@@ -138,10 +138,10 @@ export async function GET(request: Request) {
       });
 
       for (const arr of todosActivos) {
-        const totalAbonado = arr.pagos.reduce((sum, p) => sum + p.monto, 0);
+        const mesConfirmado = arr.pagosMensuales.length > 0;
         const tieneProrroga = arr.prorrogas.length > 0;
 
-        if (totalAbonado === 0 && !tieneProrroga) {
+        if (!mesConfirmado && !tieneProrroga) {
           const msg = `⚠️ FIN DE MES: ${arr.nombre} (Hab. ${arr.habitacion}) cierra el mes sin pago ni prórroga registrada. Monto pendiente: $${arr.monto.toLocaleString("es-CL")}.`;
           const res = await enviarAlertaWhatsApp(adminPhone, msg);
           if (res.success) {

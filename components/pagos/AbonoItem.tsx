@@ -1,28 +1,25 @@
 "use client";
 
-// Ítem de abono individual con botón "Editar" que abre formulario inline
-// BRD: RN-013 (solo editar, no eliminar) | SPEC §2.3
+// Ítem de abono individual con botón editar inline (RN-013: solo editar, no eliminar)
 
 import { useState } from "react";
-import EditarPagoForm from "./EditarPagoForm";
+import EditarAbonoForm from "./EditarAbonoForm";
 
 type Props = {
-  pago: {
+  abono: {
     id: number;
     monto: number;
     fechaAbono: string;
-    mes: number;
-    anio: number;
   };
 };
 
-export default function AbonoItem({ pago }: Props) {
+export default function AbonoItem({ abono }: Props) {
   const [editando, setEditando] = useState(false);
 
   if (editando) {
     return (
-      <EditarPagoForm
-        pago={pago}
+      <EditarAbonoForm
+        abono={abono}
         onCancel={() => setEditando(false)}
         onSuccess={() => setEditando(false)}
       />
@@ -31,12 +28,11 @@ export default function AbonoItem({ pago }: Props) {
 
   return (
     <div className="flex justify-between items-center text-xs text-gray-500 pl-2">
-      <span>{new Date(pago.fechaAbono).toLocaleDateString("es-CL")}</span>
+      <span>{new Date(abono.fechaAbono).toLocaleDateString("es-CL")}</span>
       <div className="flex items-center gap-2">
-        <span>${pago.monto.toLocaleString("es-CL")}</span>
+        <span>${abono.monto.toLocaleString("es-CL")}</span>
         <button
           onClick={() => setEditando(true)}
-          // Visible siempre (tappeable en mobile, donde no hay hover).
           className="text-blue-600 hover:text-blue-800 active:text-blue-900 px-1.5 py-0.5 text-sm leading-none rounded hover:bg-blue-50"
           aria-label="Editar abono"
         >

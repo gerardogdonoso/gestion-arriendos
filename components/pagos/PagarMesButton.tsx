@@ -1,58 +1,57 @@
 "use client";
 
-// Botón de pago rápido: marca el mes presente como pagado completo en 1 clic.
-// Deshabilitado si ya hay cualquier abono registrado este mes.
+// Botón para confirmar el pago del mes.
+// Si hay abonos suficientes → "Pagar con abonos"
+// Si no → "Confirmar pago"
+// El admin siempre decide cuándo cerrar el mes.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Props = {
   arrendatarioId: number;
-  montoEsperado: number;
-  abonadoMes: number;
   mesActual: number;
   anioActual: number;
+  mesYaPagado: boolean;
+  totalAbonos: number;
+  monto: number;
 };
 
 export default function PagarMesButton({
   arrendatarioId,
-  montoEsperado,
-  abonadoMes,
   mesActual,
   anioActual,
+  mesYaPagado,
+  totalAbonos,
+  monto,
 }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const yaPagado = abonadoMes >= montoEsperado;
-  const tieneAbonoParcial = abonadoMes > 0 && abonadoMes < montoEsperado;
-  const disabled = yaPagado || tieneAbonoParcial || loading;
+  if (mesYaPagado) {
+    return (
+      <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
+        ✓ Mes pagado
+      </div>
+    );
+  }
 
-  const tooltip = yaPagado
-    ? "Este mes ya está pagado"
-    : tieneAbonoParcial
-    ? `Hay un abono parcial de $${abonadoMes.toLocaleString("es-CL")} — usa "+ Abono" para completar`
-    : "Marcar el mes presente como pagado completo";
+  const tieneCreditos = totalAbonos >= monto;
+  const label = tieneCreditos ? "Pagar con abonos" : "Confirmar pago";
 
   async function handleClick() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/pagos", {
+      const res = await fetch("/api/pagos-mensuales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          arrendatarioId,
-          mes: mesActual,
-          anio: anioActual,
-          monto: montoEsperado,
-          fechaAbono: new Date().toISOString().split("T")[0],
-        }),
+        body: JSON.stringify({ arrendatarioId, mes: mesActual, anio: anioActual }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Error al registrar pago");
+        setError(data.error ?? "Error al confirmar pago");
         return;
       }
       router.refresh();
@@ -67,15 +66,10 @@ export default function PagarMesButton({
     <>
       <button
         onClick={handleClick}
-        disabled={disabled}
-        title={tooltip}
-        className={`flex-1 text-sm font-medium py-2.5 rounded-lg transition-colors ${
-          disabled
-            ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-            : "bg-green-600 text-white hover:bg-green-700"
-        }`}
+        disabled={loading}
+        className="flex-1 bg-green-600 text-white text-sm font-medium py-2.5 rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
-        {loading ? "Pagando..." : "✓ Pagado"}
+        {loading ? "Confirmando..." : label}
       </button>
       {error && (
         <div className="absolute -mt-12 bg-red-50 border border-red-200 rounded px-2 py-1 text-xs text-red-700">

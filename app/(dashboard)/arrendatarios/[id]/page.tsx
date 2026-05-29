@@ -1,5 +1,4 @@
 // Vista detalle del arrendatario
-// BRD: PR-008, CE-005 | SPEC §2.3
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,6 +16,11 @@ import {
   calcularDiasPenalizacion,
 } from "@/lib/negocio/penalizacion";
 
+const MESES = [
+  "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
 export default async function ArrendatarioDetallePage({
   params,
 }: {
@@ -27,7 +31,8 @@ export default async function ArrendatarioDetallePage({
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
     include: {
-      pagos: { orderBy: [{ anio: "desc" }, { mes: "desc" }, { fechaAbono: "desc" }] },
+      abonos: { orderBy: { fechaAbono: "desc" } },
+      pagosMensuales: { orderBy: [{ anio: "desc" }, { mes: "desc" }] },
       prorrogas: { orderBy: { createdAt: "desc" } },
     },
   });
@@ -59,29 +64,30 @@ export default async function ArrendatarioDetallePage({
     anioActual
   );
 
-  // Agrupar pagos por mes/año
-  const pagosPorMesMap = new Map<string, { mes: number; anio: number; abonos: typeof arrendatario.pagos; total: number }>();
-  for (const pago of arrendatario.pagos) {
-    const key = `${pago.anio}-${pago.mes}`;
-    if (!pagosPorMesMap.has(key)) {
-      pagosPorMesMap.set(key, { mes: pago.mes, anio: pago.anio, abonos: [], total: 0 });
-    }
-    const e = pagosPorMesMap.get(key)!;
-    e.abonos.push(pago);
-    e.total += pago.monto;
-  }
+  const pagoMesActual = arrendatario.pagosMensuales.find(
+    (p) => p.mes === mesActual && p.anio === anioActual
+  );
+  const mesActualPagado = !!pagoMesActual;
 
-  const abonadoMes = pagosPorMesMap.get(`${anioActual}-${mesActual}`)?.total ?? 0;
-  const estadoMes = calcularEstadoPago(arrendatario.monto, abonadoMes, fechaPagoVigHoy, hoy, mesActual, anioActual);
-  const mesActualPagado = abonadoMes >= arrendatario.monto;
+  const estadoMes = calcularEstadoPago(
+    fechaPagoVigHoy,
+    hoy,
+    mesActual,
+    anioActual,
+    mesActualPagado
+  );
+
   const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado);
+
+  // Total abonos disponibles (para lógica del botón "Pagar con abonos")
+  const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
+  const totalPagadoConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
+  const abonosDisponibles = Math.max(0, totalAbonos - totalPagadoConfirmado);
 
   const deudaPendiente = arrendatario.prorrogas.find(
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
   );
 
-  // Días de atraso correspondientes a la deuda pendiente.
-  // El ancla se calcula con las prórrogas ANTERIORES a la deuda pendiente.
   let diasPenalizacion: number | null = null;
   if (deudaPendiente) {
     const prorrogasAnteriores = arrendatario.prorrogas.filter(
@@ -105,7 +111,6 @@ export default async function ArrendatarioDetallePage({
 
   const PISOS = [{ piso: 1, total: 18 }, { piso: 2, total: 5 }];
 
-  // Habitaciones libres (para cambio de habitación) — excluyendo la actual
   const ocupadas = await prisma.arrendatario.findMany({
     where: { estado: "activo", id: { not: arrendatario.id } },
     select: { piso: true, habitacion: true },
@@ -119,19 +124,11 @@ export default async function ArrendatarioDetallePage({
     )
   );
 
-  // Entries del historial con estadoPago precalculado (para componente cliente)
-  const historialEntries = Array.from(pagosPorMesMap.values()).map((entry) => ({
-    mes: entry.mes,
-    anio: entry.anio,
-    total: entry.total,
-    estadoPago: calcularEstadoPago(
-      arrendatario.monto, entry.total, fechaPagoVigHoy, hoy, entry.mes, entry.anio
-    ),
-    abonos: entry.abonos.map((a) => ({
-      id: a.id,
-      monto: a.monto,
-      fechaAbono: a.fechaAbono.toISOString(),
-    })),
+  // Abonos para el componente (ISO strings)
+  const abonosEntries = arrendatario.abonos.map((a) => ({
+    id: a.id,
+    monto: a.monto,
+    fechaAbono: a.fechaAbono.toISOString(),
   }));
 
   return (
@@ -187,19 +184,15 @@ export default async function ArrendatarioDetallePage({
             </div>
             <div>
               <p className="text-gray-500">
-                {diasRestantes >= 0 ? "Días restantes" : "Días vencido"}
+                {diasRestantes >= 0 ? "Días para próximo pago" : "Días vencido"}
               </p>
-              <p className={`font-bold ${
-                diasRestantes < 0 ? "text-red-600" : "text-gray-900"
-              }`}>
-                {`${Math.abs(diasRestantes)} días`}
+              <p className={`font-bold ${diasRestantes < 0 ? "text-red-600" : "text-gray-900"}`}>
+                {Math.abs(diasRestantes)} días
               </p>
             </div>
             <div>
-              <p className="text-gray-500">Abonado este mes</p>
-              <p className="font-medium">
-                ${abonadoMes.toLocaleString("es-CL")} / ${arrendatario.monto.toLocaleString("es-CL")}
-              </p>
+              <p className="text-gray-500">Abonos disponibles</p>
+              <p className="font-medium">${abonosDisponibles.toLocaleString("es-CL")}</p>
             </div>
           </div>
         </div>
@@ -280,14 +273,15 @@ export default async function ArrendatarioDetallePage({
           </div>
         )}
 
-        {/* Acciones rápidas */}
+        {/* Acciones */}
         <div className="flex gap-2">
           <PagarMesButton
             arrendatarioId={arrendatario.id}
-            montoEsperado={arrendatario.monto}
-            abonadoMes={abonadoMes}
             mesActual={mesActual}
             anioActual={anioActual}
+            mesYaPagado={mesActualPagado}
+            totalAbonos={abonosDisponibles}
+            monto={arrendatario.monto}
           />
           <Link
             href={`/arrendatarios/${arrendatario.id}/pago`}
@@ -303,10 +297,31 @@ export default async function ArrendatarioDetallePage({
           </Link>
         </div>
 
-        {/* Historial de pagos */}
+        {/* Pagos mensuales confirmados */}
+        {arrendatario.pagosMensuales.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h2 className="font-semibold text-gray-800 mb-3">Pagos confirmados</h2>
+            <div className="space-y-2">
+              {arrendatario.pagosMensuales.slice(0, 6).map((p) => (
+                <div key={p.id} className="flex justify-between items-center text-sm">
+                  <span className="text-gray-700">{MESES[p.mes]} {p.anio}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-600">${p.monto.toLocaleString("es-CL")}</span>
+                    <span className="text-xs text-gray-400">
+                      {new Date(p.confirmadoEn).toLocaleDateString("es-CL")}
+                    </span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Historial de abonos */}
         <div className="bg-white rounded-xl border border-gray-200 p-4">
-          <h2 className="font-semibold text-gray-800 mb-3">Historial de pagos</h2>
-          <HistorialPagosLista entries={historialEntries} />
+          <h2 className="font-semibold text-gray-800 mb-3">Abonos recibidos</h2>
+          <HistorialPagosLista abonos={abonosEntries} />
         </div>
 
         {/* Acciones avanzadas */}

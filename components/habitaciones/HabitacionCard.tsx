@@ -23,19 +23,17 @@ type Props = {
 };
 
 const BG_COLOR: Record<EstadoPago | "libre", string> = {
-  pagado:  "bg-green-100 border-green-400 hover:bg-green-200",
-  parcial: "bg-yellow-100 border-yellow-400 hover:bg-yellow-200",
-  impago:  "bg-red-100 border-red-400 hover:bg-red-200",
-  vencido: "bg-red-200 border-red-600 hover:bg-red-300",
-  libre:   "bg-gray-100 border-gray-300 hover:bg-gray-200",
+  pagado:    "bg-green-100 border-green-400 hover:bg-green-200",
+  pendiente: "bg-yellow-100 border-yellow-400 hover:bg-yellow-200",
+  vencido:   "bg-red-100 border-red-400 hover:bg-red-200",
+  libre:     "bg-gray-100 border-gray-300 hover:bg-gray-200",
 };
 
 const BADGE_COLOR: Record<EstadoPago | "libre", string> = {
-  pagado:  "bg-green-500",
-  parcial: "bg-yellow-500",
-  impago:  "bg-red-500",
-  vencido: "bg-red-700",
-  libre:   "bg-gray-400",
+  pagado:    "bg-green-500",
+  pendiente: "bg-yellow-500",
+  vencido:   "bg-red-500",
+  libre:     "bg-gray-400",
 };
 
 function formatDias(dias: number): { texto: string; vencido: boolean } {

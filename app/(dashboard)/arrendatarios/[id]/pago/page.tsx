@@ -1,5 +1,4 @@
 // Página: registrar abono para un arrendatario
-// BRD: PR-002, RN-011, RN-012 | SPEC §2.5
 
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -14,21 +13,10 @@ export default async function PagoPage({
   const { id } = await params;
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
-    include: {
-      pagos: true,
-    },
   });
 
   if (!arrendatario) notFound();
   if (arrendatario.estado === "baja") redirect(`/arrendatarios/${id}`);
-
-  const hoy = new Date();
-  const mesActual = hoy.getMonth() + 1;
-  const anioActual = hoy.getFullYear();
-
-  const abonadoMes = arrendatario.pagos
-    .filter((p) => p.mes === mesActual && p.anio === anioActual)
-    .reduce((sum, p) => sum + p.monto, 0);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -44,13 +32,7 @@ export default async function PagoPage({
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-          <PagoForm
-            arrendatarioId={arrendatario.id}
-            montoEsperado={arrendatario.monto}
-            totalAbonado={abonadoMes}
-            mesActual={mesActual}
-            anioActual={anioActual}
-          />
+          <PagoForm arrendatarioId={arrendatario.id} />
         </div>
       </div>
     </div>

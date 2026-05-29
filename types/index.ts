@@ -1,8 +1,11 @@
-// Tipos globales — App de Gestión de Arriendos v1.0
+// Tipos globales — App de Gestión de Arriendos v2.0
 // Fuente de verdad: docs/BRD.md §6 (Datos DA-001 a DA-016)
 
 // DA-010: estado semáforo de pago
-export type EstadoPago = "pagado" | "parcial" | "impago" | "vencido";
+// pagado   = PagoMensual confirmado por admin
+// pendiente = antes del vencimiento, sin confirmar
+// vencido   = pasó el día de pago, sin confirmar
+export type EstadoPago = "pagado" | "pendiente" | "vencido";
 
 // DA-011: tipo de prórroga
 export type TipoProrroga = "temporal" | "permanente";
@@ -23,14 +26,22 @@ export interface Arrendatario {
   estado: EstadoArrendatario; // DA-007
 }
 
-// DA-008 a DA-009
-export interface Pago {
+// DA-008 a DA-009: registro de plata recibida (sin referencia a mes)
+export interface Abono {
+  id: number;
+  arrendatarioId: number;
+  monto: number;            // DA-009
+  fechaAbono: Date;         // DA-008
+}
+
+// Pago mensual confirmado por el admin
+export interface PagoMensual {
   id: number;
   arrendatarioId: number;
   mes: number;
   anio: number;
-  monto: number;            // DA-009
-  fechaAbono: Date;         // DA-008
+  monto: number;
+  confirmadoEn: Date;
 }
 
 // DA-011 a DA-013
@@ -52,9 +63,6 @@ export interface HabitacionVista {
   arrendatario?: Arrendatario;
   estadoPago?: EstadoPago;  // DA-010
   diasRestantes?: number;   // días hasta la próxima fecha de pago
-  diasAtraso?: number;      // días de atraso si corresponde
-  montoAbonado?: number;    // suma de abonos del mes actual
-  montoPendiente?: number;  // monto - montoAbonado
   prorrogaActiva?: Prorroga;
 }
 

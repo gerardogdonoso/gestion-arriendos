@@ -25,24 +25,40 @@ model Arrendatario {
   estado        String     @default("activo")
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
-  pagos         Pago[]
+  abonos        Abono[]
+  pagosMensuales PagoMensual[]
   prorrogas     Prorroga[]
 
   @@index([habitacion])
   @@index([estado])
 }
 
-model Pago {
+// Plata recibida — solo fecha y monto, sin referencia a mes
+model Abono {
   id             Int          @id @default(autoincrement())
   arrendatarioId Int
-  mes            Int
-  anio           Int
   monto          Float
   fechaAbono     DateTime
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id])
 
+  @@index([arrendatarioId])
+}
+
+// Pago mensual confirmado por el admin — independiente de los abonos
+model PagoMensual {
+  id             Int          @id @default(autoincrement())
+  arrendatarioId Int
+  mes            Int
+  anio           Int
+  monto          Float
+  confirmadoEn   DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id])
+
+  @@unique([arrendatarioId, mes, anio])
   @@index([arrendatarioId])
   @@index([mes, anio])
 }

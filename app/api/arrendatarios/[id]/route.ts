@@ -20,7 +20,8 @@ export async function GET(_req: Request, { params }: Params) {
     const arrendatario = await prisma.arrendatario.findUnique({
       where: { id: arrendatarioId },
       include: {
-        pagos: { orderBy: [{ anio: "desc" }, { mes: "desc" }, { fechaAbono: "desc" }] },
+        abonos: { orderBy: { fechaAbono: "desc" } },
+        pagosMensuales: { orderBy: [{ anio: "desc" }, { mes: "desc" }] },
         prorrogas: { orderBy: { createdAt: "desc" } },
       },
     });
@@ -56,55 +57,24 @@ export async function GET(_req: Request, { params }: Params) {
       anioActual
     );
 
-    // Agrupar pagos por mes/año
-    const pagosPorMesMap = new Map<
-      string,
-      { mes: number; anio: number; abonos: typeof arrendatario.pagos; totalAbonado: number }
-    >();
-
-    for (const pago of arrendatario.pagos) {
-      const key = `${pago.anio}-${pago.mes}`;
-      if (!pagosPorMesMap.has(key)) {
-        pagosPorMesMap.set(key, { mes: pago.mes, anio: pago.anio, abonos: [], totalAbonado: 0 });
-      }
-      const entry = pagosPorMesMap.get(key)!;
-      entry.abonos.push(pago);
-      entry.totalAbonado += pago.monto;
-    }
-
-    const pagosPorMes = Array.from(pagosPorMesMap.values()).map((entry) => ({
-      mes: entry.mes,
-      anio: entry.anio,
-      abonos: entry.abonos.map((p) => ({
-        id: p.id,
-        monto: p.monto,
-        fechaAbono: p.fechaAbono.toISOString(),
-      })),
-      totalAbonado: entry.totalAbonado,
-      estadoPago: calcularEstadoPago(
-        arrendatario.monto,
-        entry.totalAbonado,
-        fechaPagoVigHoy,
-        hoy,
-        entry.mes,
-        entry.anio
-      ),
-    }));
-
-    // Abonado del mes actual
-    const abonadoMesActual =
-      pagosPorMesMap.get(`${anioActual}-${mesActual}`)?.totalAbonado ?? 0;
+    const pagoMesActual = arrendatario.pagosMensuales.find(
+      (p) => p.mes === mesActual && p.anio === anioActual
+    );
+    const mesActualPagado = !!pagoMesActual;
 
     const estadoPagoMesActual = calcularEstadoPago(
-      arrendatario.monto,
-      abonadoMesActual,
       fechaPagoVigHoy,
       hoy,
       mesActual,
-      anioActual
+      anioActual,
+      mesActualPagado
     );
 
     const diasRestantes = calcularDiasRestantes(fechaPagoVigHoy, hoy);
+
+    const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
+    const totalPagadoConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
+    const abonosDisponibles = Math.max(0, totalAbonos - totalPagadoConfirmado);
 
     // Deuda de penalización pendiente
     const deudaPendiente = arrendatario.prorrogas.find(
@@ -125,7 +95,19 @@ export async function GET(_req: Request, { params }: Params) {
         estado: arrendatario.estado,
         estadoPagoMesActual,
         diasRestantes,
-        pagosPorMes,
+        abonosDisponibles,
+        abonos: arrendatario.abonos.map((a) => ({
+          id: a.id,
+          monto: a.monto,
+          fechaAbono: a.fechaAbono.toISOString(),
+        })),
+        pagosMensuales: arrendatario.pagosMensuales.map((p) => ({
+          id: p.id,
+          mes: p.mes,
+          anio: p.anio,
+          monto: p.monto,
+          confirmadoEn: p.confirmadoEn.toISOString(),
+        })),
         prorrogaActiva: prorrogaActiva
           ? {
               id: prorrogaActiva.id,
