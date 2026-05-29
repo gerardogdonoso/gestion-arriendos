@@ -13,10 +13,18 @@ export default async function PagoPage({
   const { id } = await params;
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
+    include: {
+      abonos: { select: { monto: true } },
+      pagosMensuales: { select: { monto: true } },
+    },
   });
 
   if (!arrendatario) notFound();
   if (arrendatario.estado === "baja") redirect(`/arrendatarios/${id}`);
+
+  const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
+  const totalConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
+  const abonosDisponibles = Math.max(0, totalAbonos - totalConfirmado);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -32,7 +40,11 @@ export default async function PagoPage({
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-          <PagoForm arrendatarioId={arrendatario.id} />
+          <PagoForm
+            arrendatarioId={arrendatario.id}
+            monto={arrendatario.monto}
+            abonosDisponibles={abonosDisponibles}
+          />
         </div>
       </div>
     </div>

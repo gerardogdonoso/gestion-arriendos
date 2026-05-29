@@ -192,7 +192,16 @@ export default async function ArrendatarioDetallePage({
             </div>
             <div>
               <p className="text-gray-500">Abonos disponibles</p>
-              <p className="font-medium">${abonosDisponibles.toLocaleString("es-CL")}</p>
+              <p className="font-medium">
+                ${abonosDisponibles.toLocaleString("es-CL")}
+                <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
+              </p>
+              <div className="mt-1 w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${abonosDisponibles >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
+                  style={{ width: `${Math.min(100, Math.round((abonosDisponibles / arrendatario.monto) * 100))}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>

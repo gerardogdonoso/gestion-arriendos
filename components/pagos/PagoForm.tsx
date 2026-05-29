@@ -10,11 +10,13 @@ import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
   arrendatarioId: number;
+  monto?: number;
+  abonosDisponibles?: number;
   onSuccess?: () => void;
   onCancel?: () => void;
 };
 
-export default function PagoForm({ arrendatarioId, onSuccess, onCancel }: Props) {
+export default function PagoForm({ arrendatarioId, monto, abonosDisponibles = 0, onSuccess, onCancel }: Props) {
   const router = useRouter();
 
   const [form, setForm] = useState({
@@ -74,6 +76,24 @@ export default function PagoForm({ arrendatarioId, onSuccess, onCancel }: Props)
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {monto !== undefined && (
+        <div className="bg-gray-50 rounded-lg px-3 py-2.5">
+          <div className="flex justify-between text-xs text-gray-500 mb-1">
+            <span>Abonos acumulados</span>
+            <span className="font-medium text-gray-700">
+              ${abonosDisponibles.toLocaleString("es-CL")}
+              <span className="text-gray-400"> / ${monto.toLocaleString("es-CL")}</span>
+            </span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${abonosDisponibles >= monto ? "bg-green-500" : "bg-blue-400"}`}
+              style={{ width: `${Math.min(100, Math.round((abonosDisponibles / monto) * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       <div>
         <label htmlFor="monto" className={labelClass}>Monto del abono (CLP) *</label>
         <input
