@@ -182,27 +182,36 @@ export default async function ArrendatarioDetallePage({
                 )}
               </p>
             </div>
-            <div>
-              <p className="text-gray-500">
+            <div className="col-span-2">
+              <p className="text-gray-500 mb-1">
                 {diasRestantes >= 0 ? "Días para próximo pago" : "Días vencido"}
               </p>
               <p className={`font-bold ${diasRestantes < 0 ? "text-red-600" : "text-gray-900"}`}>
                 {Math.abs(diasRestantes)} días
               </p>
             </div>
-            <div>
-              <p className="text-gray-500">Abonos disponibles</p>
-              <p className="font-medium">
-                ${abonosDisponibles.toLocaleString("es-CL")}
+          </div>
+
+          {/* Abonos recibidos — dentro de datos de pago */}
+          <div className="border-t border-gray-100 pt-3">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm text-gray-500">Abonos recibidos</p>
+              <p className="text-sm font-medium">
+                ${totalAbonos.toLocaleString("es-CL")}
                 <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
               </p>
-              <div className="mt-1 w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${abonosDisponibles >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
-                  style={{ width: `${Math.min(100, Math.round((abonosDisponibles / arrendatario.monto) * 100))}%` }}
-                />
-              </div>
             </div>
+            <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden mb-3">
+              <div
+                className={`h-full rounded-full ${totalAbonos >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
+                style={{ width: `${Math.min(100, Math.round((totalAbonos / arrendatario.monto) * 100))}%` }}
+              />
+            </div>
+            {abonosEntries.length === 0 ? (
+              <p className="text-xs text-gray-400 italic text-center py-1">Sin abonos registrados</p>
+            ) : (
+              <HistorialPagosLista abonos={abonosEntries} />
+            )}
           </div>
         </div>
 
@@ -326,12 +335,6 @@ export default async function ArrendatarioDetallePage({
             </div>
           </div>
         )}
-
-        {/* Historial de abonos */}
-        <div className="bg-white rounded-xl border border-gray-200 p-4">
-          <h2 className="font-semibold text-gray-800 mb-3">Abonos recibidos</h2>
-          <HistorialPagosLista abonos={abonosEntries} />
-        </div>
 
         {/* Acciones avanzadas */}
         {arrendatario.estado === "activo" && (
