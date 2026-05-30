@@ -331,7 +331,11 @@ export default async function ArrendatarioDetallePage({
                 mes: p.mes,
                 anio: p.anio,
                 monto: p.monto,
-                confirmadoEn: p.confirmadoEn.toISOString(),
+                // Fecha de pago del mes (día de pago vigente), en UTC noon para
+                // que se muestre el mismo día calendario en cualquier zona horaria.
+                fechaPago: new Date(
+                  Date.UTC(p.anio, p.mes - 1, arrendatario.fechaPagoVig, 12)
+                ).toISOString(),
               }))}
             />
           </div>

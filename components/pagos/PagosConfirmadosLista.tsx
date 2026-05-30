@@ -16,7 +16,7 @@ type PagoConfirmado = {
   mes: number;
   anio: number;
   monto: number;
-  confirmadoEn: string;
+  fechaPago: string;
 };
 
 export default function PagosConfirmadosLista({ pagos }: { pagos: PagoConfirmado[] }) {
@@ -35,7 +35,7 @@ export default function PagosConfirmadosLista({ pagos }: { pagos: PagoConfirmado
           <div className="flex items-center gap-2">
             <span className="text-gray-600">${p.monto.toLocaleString("es-CL")}</span>
             <span className="text-xs text-gray-400">
-              {new Date(p.confirmadoEn).toLocaleDateString("es-CL")}
+              {new Date(p.fechaPago).toLocaleDateString("es-CL", { timeZone: "UTC" })}
             </span>
             <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block" />
           </div>
