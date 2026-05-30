@@ -393,7 +393,7 @@ export default function ArrendatarioForm({
           value={form.fechaEntrada}
           onChange={handleChange}
           max={new Date().toISOString().split("T")[0]}
-          className={inputClass}
+          className={`${inputClass} appearance-none bg-white`}
         />
         <p className="text-xs text-gray-500 mt-1">
           Inmutable — no se podrá cambiar después

@@ -172,7 +172,7 @@ export default function ProrrogaForm({
           min={hoyISO}
           value={form.nuevaFechaPago}
           onChange={handleChange}
-          className={inputClass}
+          className={`${inputClass} appearance-none bg-white`}
         />
         {esperada && (
           <p className="text-xs text-gray-500 mt-1">

@@ -150,7 +150,7 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
           type="date"
           value={form.fechaEntrada}
           onChange={handleChange}
-          className={inputClass}
+          className={`${inputClass} appearance-none bg-white`}
         />
         <p className="text-xs text-amber-700 mt-1">
           ⚠️ Cambiar la fecha de entrada puede afectar cálculos históricos. Úsalo solo para corregir errores de registro.

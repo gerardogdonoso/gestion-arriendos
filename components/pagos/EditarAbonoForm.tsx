@@ -82,7 +82,7 @@ export default function EditarAbonoForm({ abono, onCancel, onSuccess }: Props) {
       <div>
         <label className={labelClass}>Fecha</label>
         <input name="fechaAbono" type="date" value={form.fechaAbono} onChange={handleChange}
-          max={fechaHoyLocal()} className={inputClass} required />
+          max={fechaHoyLocal()} className={`${inputClass} appearance-none bg-white`} required />
       </div>
 
       {error && (

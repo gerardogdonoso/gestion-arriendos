@@ -113,7 +113,7 @@ export default function PagoForm({ arrendatarioId, monto, abonosDisponibles = 0,
           id="fechaAbono" name="fechaAbono" type="date"
           value={form.fechaAbono} onChange={handleChange}
           max={fechaHoyLocal()}
-          className={inputClass} required
+          className={`${inputClass} appearance-none bg-white`} required
         />
         <p className="text-xs text-gray-500 mt-1">Permite fechas retroactivas</p>
       </div>
