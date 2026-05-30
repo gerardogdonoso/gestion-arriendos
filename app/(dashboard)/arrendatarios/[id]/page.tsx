@@ -8,7 +8,7 @@ import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
 import PagarMesButton from "@/components/pagos/PagarMesButton";
-import HistorialPagosLista from "@/components/pagos/HistorialPagosLista";
+import PagosConfirmadosLista from "@/components/pagos/PagosConfirmadosLista";
 import CambioHabitacionButton from "@/components/arrendatarios/CambioHabitacionButton";
 import PagarPenalizacionButton from "@/components/prorrogas/PagarPenalizacionButton";
 import {
@@ -194,23 +194,29 @@ export default async function ArrendatarioDetallePage({
 
           {/* Abonos recibidos — dentro de datos de pago */}
           <div className="border-t border-gray-100 pt-3">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-1">
               <p className="text-sm text-gray-500">Abonos recibidos</p>
-              <p className="text-sm font-medium">
-                ${totalAbonos.toLocaleString("es-CL")}
-                <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
-              </p>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden mb-3">
-              <div
-                className={`h-full rounded-full ${totalAbonos >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
-                style={{ width: `${Math.min(100, Math.round((totalAbonos / arrendatario.monto) * 100))}%` }}
-              />
+              {abonosEntries.length > 0 && (
+                <p className="text-xs text-gray-400">
+                  {new Date(abonosEntries[0].fechaAbono).toLocaleDateString("es-CL")}
+                </p>
+              )}
             </div>
             {abonosEntries.length === 0 ? (
-              <p className="text-xs text-gray-400 italic text-center py-1">Sin abonos registrados</p>
+              <p className="text-xs text-gray-400 italic">Sin abonos registrados</p>
             ) : (
-              <HistorialPagosLista abonos={abonosEntries} />
+              <>
+                <p className="text-sm font-medium mb-1">
+                  ${totalAbonos.toLocaleString("es-CL")}
+                  <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
+                </p>
+                <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${totalAbonos >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
+                    style={{ width: `${Math.min(100, Math.round((totalAbonos / arrendatario.monto) * 100))}%` }}
+                  />
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -319,20 +325,15 @@ export default async function ArrendatarioDetallePage({
         {arrendatario.pagosMensuales.length > 0 && (
           <div className="bg-white rounded-xl border border-gray-200 p-4">
             <h2 className="font-semibold text-gray-800 mb-3">Pagos confirmados</h2>
-            <div className="space-y-2">
-              {arrendatario.pagosMensuales.slice(0, 6).map((p) => (
-                <div key={p.id} className="flex justify-between items-center text-sm">
-                  <span className="text-gray-700">{MESES[p.mes]} {p.anio}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-gray-600">${p.monto.toLocaleString("es-CL")}</span>
-                    <span className="text-xs text-gray-400">
-                      {new Date(p.confirmadoEn).toLocaleDateString("es-CL")}
-                    </span>
-                    <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block" />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <PagosConfirmadosLista
+              pagos={arrendatario.pagosMensuales.map((p) => ({
+                id: p.id,
+                mes: p.mes,
+                anio: p.anio,
+                monto: p.monto,
+                confirmadoEn: p.confirmadoEn.toISOString(),
+              }))}
+            />
           </div>
         )}
 
