@@ -7,6 +7,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import PagoForm from "@/components/pagos/PagoForm";
 import HistorialPagosLista from "@/components/pagos/HistorialPagosLista";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
 
 export default async function PagoPage({
   params,
@@ -18,16 +19,16 @@ export default async function PagoPage({
     where: { id: Number(id) },
     include: {
       abonos: { orderBy: { fechaAbono: "desc" } },
-      pagosMensuales: { select: { monto: true } },
+      pagosMensuales: { select: { confirmadoEn: true } },
     },
   });
 
   if (!arrendatario) notFound();
   if (arrendatario.estado === "baja") redirect(`/arrendatarios/${id}`);
 
-  const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
-  const totalConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
-  const abonosDisponibles = Math.max(0, totalAbonos - totalConfirmado);
+  // Crédito del ciclo actual: abonos desde la última confirmación de mes.
+  const abonosDisponibles = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
+    .reduce((s, a) => s + a.monto, 0);
 
   const abonosEntries = arrendatario.abonos.map((a) => ({
     id: a.id,

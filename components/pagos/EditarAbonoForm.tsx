@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { formatearMonto, parseMonto, fechaHoyLocal } from "@/lib/negocio/formato";
 import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
@@ -19,7 +19,6 @@ type Props = {
 
 export default function EditarAbonoForm({ abono, onCancel, onSuccess }: Props) {
   const router = useRouter();
-  const hoy = new Date();
 
   const [form, setForm] = useState({
     monto: formatearMonto(abono.monto),
@@ -83,7 +82,7 @@ export default function EditarAbonoForm({ abono, onCancel, onSuccess }: Props) {
       <div>
         <label className={labelClass}>Fecha</label>
         <input name="fechaAbono" type="date" value={form.fechaAbono} onChange={handleChange}
-          max={hoy.toISOString().split("T")[0]} className={inputClass} required />
+          max={fechaHoyLocal()} className={inputClass} required />
       </div>
 
       {error && (

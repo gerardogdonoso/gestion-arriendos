@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { LIMITES } from "@/lib/validaciones/limites";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
 
 export async function POST(request: Request) {
   try {
@@ -33,8 +34,8 @@ export async function POST(request: Request) {
     const arrendatario = await prisma.arrendatario.findUnique({
       where: { id: Number(arrendatarioId) },
       include: {
-        abonos: { select: { monto: true } },
-        pagosMensuales: { select: { monto: true } },
+        abonos: { select: { monto: true, createdAt: true } },
+        pagosMensuales: { select: { confirmadoEn: true } },
       },
     });
     if (!arrendatario) {
@@ -44,9 +45,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Arrendatario dado de baja" }, { status: 409 });
     }
 
-    const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
-    const totalConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
-    const disponibles = Math.max(0, totalAbonos - totalConfirmado);
+    // Crédito del ciclo actual: abonos registrados desde la última confirmación de mes.
+    const disponibles = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
+      .reduce((s, a) => s + a.monto, 0);
 
     if (disponibles + montoNum > arrendatario.monto) {
       const espacio = arrendatario.monto - disponibles;

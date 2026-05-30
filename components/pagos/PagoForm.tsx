@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatearMonto, parseMonto } from "@/lib/negocio/formato";
+import { formatearMonto, parseMonto, fechaHoyLocal } from "@/lib/negocio/formato";
 import { LIMITES } from "@/lib/validaciones/limites";
 
 type Props = {
@@ -21,7 +21,7 @@ export default function PagoForm({ arrendatarioId, monto, abonosDisponibles = 0,
 
   const [form, setForm] = useState({
     monto: "",
-    fechaAbono: new Date().toISOString().split("T")[0],
+    fechaAbono: fechaHoyLocal(),
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +58,8 @@ export default function PagoForm({ arrendatarioId, monto, abonosDisponibles = 0,
         setError(data.error ?? "Error al registrar abono");
         return;
       }
+
+      setForm({ monto: "", fechaAbono: fechaHoyLocal() });
 
       if (onSuccess) {
         onSuccess();
@@ -110,7 +112,7 @@ export default function PagoForm({ arrendatarioId, monto, abonosDisponibles = 0,
         <input
           id="fechaAbono" name="fechaAbono" type="date"
           value={form.fechaAbono} onChange={handleChange}
-          max={new Date().toISOString().split("T")[0]}
+          max={fechaHoyLocal()}
           className={inputClass} required
         />
         <p className="text-xs text-gray-500 mt-1">Permite fechas retroactivas</p>

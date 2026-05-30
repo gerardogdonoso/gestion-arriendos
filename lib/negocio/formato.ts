@@ -10,6 +10,16 @@ export function soloDigitos(input: string): string {
 }
 
 /**
+ * Fecha de HOY en zona local como "YYYY-MM-DD".
+ * NO usar `new Date().toISOString()`: devuelve UTC y de noche en Chile (UTC-4/-3)
+ * adelanta un día, dejando inputs date con la fecha de mañana por defecto.
+ */
+export function fechaHoyLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
  * Formatea un monto con separador de miles "es-CL" (punto).
  * "150000" → "150.000"
  * "1000000" → "1.000.000"

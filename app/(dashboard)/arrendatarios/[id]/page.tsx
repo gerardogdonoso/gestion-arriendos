@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
 import PagarMesButton from "@/components/pagos/PagarMesButton";
@@ -79,10 +80,9 @@ export default async function ArrendatarioDetallePage({
 
   const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado);
 
-  // Total abonos disponibles (para lógica del botón "Pagar con abonos")
-  const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
-  const totalPagadoConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
-  const abonosDisponibles = Math.max(0, totalAbonos - totalPagadoConfirmado);
+  // Crédito del ciclo actual: abonos desde la última confirmación de mes.
+  const abonosCiclo = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales);
+  const creditoCiclo = abonosCiclo.reduce((s, a) => s + a.monto, 0);
 
   const deudaPendiente = arrendatario.prorrogas.find(
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
@@ -124,8 +124,8 @@ export default async function ArrendatarioDetallePage({
     )
   );
 
-  // Abonos para el componente (ISO strings)
-  const abonosEntries = arrendatario.abonos.map((a) => ({
+  // Abonos del ciclo actual para el display (ISO strings, ya ordenados desc por fecha)
+  const abonosEntries = abonosCiclo.map((a) => ({
     id: a.id,
     monto: a.monto,
     fechaAbono: a.fechaAbono.toISOString(),
@@ -207,13 +207,13 @@ export default async function ArrendatarioDetallePage({
             ) : (
               <>
                 <p className="text-sm font-medium mb-1">
-                  ${totalAbonos.toLocaleString("es-CL")}
+                  ${creditoCiclo.toLocaleString("es-CL")}
                   <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
                 </p>
                 <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${totalAbonos >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
-                    style={{ width: `${Math.min(100, Math.round((totalAbonos / arrendatario.monto) * 100))}%` }}
+                    className={`h-full rounded-full ${creditoCiclo >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
+                    style={{ width: `${Math.min(100, Math.round((creditoCiclo / arrendatario.monto) * 100))}%` }}
                   />
                 </div>
               </>
@@ -304,7 +304,7 @@ export default async function ArrendatarioDetallePage({
             mesActual={mesActual}
             anioActual={anioActual}
             mesYaPagado={mesActualPagado}
-            totalAbonos={abonosDisponibles}
+            totalAbonos={creditoCiclo}
             monto={arrendatario.monto}
           />
           <Link
