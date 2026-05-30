@@ -1,9 +1,12 @@
 // Página: registrar abono para un arrendatario
 
+export const dynamic = "force-dynamic";
+
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import PagoForm from "@/components/pagos/PagoForm";
+import HistorialPagosLista from "@/components/pagos/HistorialPagosLista";
 
 export default async function PagoPage({
   params,
@@ -14,7 +17,7 @@ export default async function PagoPage({
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
     include: {
-      abonos: { select: { monto: true } },
+      abonos: { orderBy: { fechaAbono: "desc" } },
       pagosMensuales: { select: { monto: true } },
     },
   });
@@ -25,6 +28,12 @@ export default async function PagoPage({
   const totalAbonos = arrendatario.abonos.reduce((s, a) => s + a.monto, 0);
   const totalConfirmado = arrendatario.pagosMensuales.reduce((s, p) => s + p.monto, 0);
   const abonosDisponibles = Math.max(0, totalAbonos - totalConfirmado);
+
+  const abonosEntries = arrendatario.abonos.map((a) => ({
+    id: a.id,
+    monto: a.monto,
+    fechaAbono: a.fechaAbono.toISOString(),
+  }));
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -46,6 +55,13 @@ export default async function PagoPage({
             abonosDisponibles={abonosDisponibles}
           />
         </div>
+
+        {abonosEntries.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-200 p-5 mt-4">
+            <h2 className="font-semibold text-gray-800 mb-3">Abonos registrados</h2>
+            <HistorialPagosLista abonos={abonosEntries} />
+          </div>
+        )}
       </div>
     </div>
   );
