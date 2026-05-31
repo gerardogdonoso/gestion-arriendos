@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
-import { soloDigitos, formatearMonto, parseMonto, formatearRut } from "@/lib/negocio/formato";
+import { soloDigitos, formatearMonto, parseMonto, formatearRut, fechaHoyLocal } from "@/lib/negocio/formato";
 import { LIMITES } from "@/lib/validaciones/limites";
 
 type HabitacionLibre = { piso: number; habitacion: number };
@@ -36,7 +36,7 @@ export default function ArrendatarioForm({
     telefonoEmergencia: "",
     piso: pisoPreseleccionado?.toString() ?? "1",
     habitacion: habitacionPreseleccionada?.toString() ?? "",
-    fechaEntrada: new Date().toISOString().split("T")[0],
+    fechaEntrada: fechaHoyLocal(),
     fechaPagoOrig: new Date().getDate().toString(),
     monto: "",
     primerPagoEstado: "completo" as "completo" | "parcial",
@@ -392,7 +392,6 @@ export default function ArrendatarioForm({
           required
           value={form.fechaEntrada}
           onChange={handleChange}
-          max={new Date().toISOString().split("T")[0]}
           className={`${inputClass} appearance-none bg-white`}
         />
         <p className="text-xs text-gray-500 mt-1">

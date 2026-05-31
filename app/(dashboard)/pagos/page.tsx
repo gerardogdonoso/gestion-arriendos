@@ -30,6 +30,7 @@ export default async function PagosPage() {
         ),
         diasRestantes: calcularDiasRestantes(arr.fechaPagoVig, hoy),
         ultimoAbonoMs: arr.abonos[0]?.fechaAbono.getTime() ?? 0,
+        pagoConfirmado,
       };
     })
     .sort((a, b) => b.ultimoAbonoMs - a.ultimoAbonoMs);
@@ -67,7 +68,9 @@ export default async function PagosPage() {
                       <span>Día {arr.fechaPagoVig}</span>
                       <span>·</span>
                       <span>
-                        {arr.diasRestantes >= 0
+                        {arr.pagoConfirmado
+                          ? "Pagado"
+                          : arr.diasRestantes >= 0
                           ? `${arr.diasRestantes}d restantes`
                           : `${Math.abs(arr.diasRestantes)}d vencido`}
                       </span>
