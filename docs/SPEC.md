@@ -1,7 +1,8 @@
 # SPEC técnico — App de Gestión de Arriendos v1.0
 
-**Fecha:** 2026-05-16
-**Estado:** Borrador — pendiente aprobación
+**Fecha original:** 2026-05-16
+**Última actualización:** 2026-05-31
+**Estado:** Actualizado — refleja implementación desplegada en producción
 **Fuente de verdad:** `docs/BRD.md`
 **Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
 
@@ -43,10 +44,12 @@ Prisma ORM → PostgreSQL (Neon)
 ```
 
 **Decisiones de arquitectura:**
-- Sin autenticación en V1 — app de uso personal, URL no pública conocida
+- Autenticación por contraseña única (admin) — `app/(auth)/login` + `middleware.ts` con session cookie
 - Sin estado global (Zustand/Redux) — fetch directo en cada página
 - Sin shadcn/ui — Tailwind puro para mantener simplicidad
 - Colores semáforo: `verde = #16a34a`, `amarillo = #d97706`, `rojo = #dc2626`
+- Viewport: `maximumScale=1, userScalable=false` en `app/layout.tsx` — previene zoom-on-focus en iOS
+- Fechas locales: usar siempre `fechaHoyLocal()` de `lib/negocio/formato.ts` (no `new Date().toISOString()` que da UTC)
 
 ---
 
@@ -80,6 +83,7 @@ type HabitacionVista = {
 - Leyenda: 🟢 Pagado / 🟡 Parcial / 🔴 Impago / ⚪ Libre
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
+- Nav inferior: **Recaudación · Prórrogas · Salir** (el botón "Pagos" fue eliminado en v1.1)
 
 **Componentes usados:** `<HabitacionGrid>`, `<HabitacionCard>`, `<SemaforoEstado>`
 
@@ -97,7 +101,7 @@ type HabitacionVista = {
 | Nombre completo | text | requerido, min 2 chars |
 | Teléfono WhatsApp | text | requerido, solo dígitos, 9-12 chars |
 | Habitación | number select (1-20) | requerido, solo muestra habitaciones libres |
-| Fecha de entrada | date | requerido, no puede ser futura |
+| Fecha de entrada | date | requerido, permite fechas futuras (arrendatario que aún no llega) |
 | Día de pago | number (1-28) | requerido |
 | Monto mensual | number | requerido, > 0 |
 
@@ -211,18 +215,20 @@ type ArrendatarioDetalle = {
 
 ---
 
-### 2.5 `/pagos` — Registro rápido de pagos
+### 2.5 `/pagos` — Lista rápida de abonos
+
+> ⚠️ Esta ruta existe pero **no tiene acceso desde el menú principal desde v1.1** (botón "Pagos" eliminado del nav inferior).
 
 **BRD:** PR-002, PR-ALT-001, RN-011, RN-012
 
-**Descripción:** Página alternativa para registrar pagos sin entrar al detalle. Útil cuando hay varios arrendatarios pagando el mismo día.
+**Descripción:** Lista de todos los arrendatarios activos ordenados por último abono, con acceso directo a `+Abono` de cada uno. Muestra estado del ciclo (Pagado / Xd restantes / Xd vencido).
 
 **Layout:**
-- Select de arrendatario activo (ordenado por fecha de pago vigente)
-- Formulario de abono inline
-- Lista de últimos 5 pagos registrados hoy
+- Lista de arrendatarios activos, ordenados por `fechaAbono` más reciente desc
+- Cada fila: semáforo · nombre · habitación · estado ciclo (`"Pagado"` si mes confirmado, o días restantes/vencidos)
+- Tap → navega a `/arrendatarios/[id]/pago`
 
-**Componentes usados:** `<PagoForm>` (versión inline, no modal)
+**Componentes usados:** `<SemaforoEstado>` (server component)
 
 ---
 
@@ -354,22 +360,60 @@ type Props = {
 // components/pagos/PagoForm.tsx
 type Props = {
   arrendatarioId: number
-  mesActual: { mes: number; anio: number }
-  montoEsperado: number
-  totalAbonado: number    // para mostrar saldo pendiente
-  onSuccess: () => void
-  onCancel: () => void
-  variant?: 'modal' | 'inline'  // default: 'modal'
+  monto?: number            // monto mensual (para mostrar barra de progreso)
+  abonosDisponibles?: number  // creditoCiclo actual (para la barra)
+  onSuccess?: () => void
+  onCancel?: () => void
 }
 ```
 **Campos:**
-- Mes al que aplica (select, no puede ser futuro — RN-011)
-- Monto del abono (number, > 0)
-- Fecha del abono (date, permite retroactiva — RN-012, default: hoy)
+- Monto del abono (number, > 0) — sin mes destino (RN-011)
+- Fecha del abono (date, permite retroactiva — RN-012, default: `fechaHoyLocal()`)
 
-**Validaciones:**
-- Mes futuro → error "No se pueden registrar pagos de meses futuros"
-- Monto > pendiente → warning "El monto supera lo pendiente. ¿Deseas registrarlo igual?" (no bloquea)
+**Validaciones (backend):**
+- `creditoCiclo + montoNuevo > monto` → 422 con mensaje de cap (RN-017)
+- Si ya hay abonos que cubren el mes → "Ya hay $X disponibles. Confirma el mes primero."
+
+**Post-submit:** reset de campos (monto vacío, fecha = hoy)
+
+### 3.5b `<PagarMesButton>`
+
+```ts
+// components/pagos/PagarMesButton.tsx
+type Props = {
+  arrendatarioId: number
+  mesActual: number
+  anioActual: number
+  mesYaPagado: boolean
+  totalAbonos: number   // creditoCiclo
+  monto: number
+}
+```
+- Si `mesYaPagado`: muestra `"✓ Mes pagado"` (gris, disabled)
+- Si `totalAbonos >= monto`: muestra `"Pagar con abonos"` (verde) → `POST /api/pagos-mensuales`
+- Si `totalAbonos < monto`: muestra `"Confirmar pago"` (verde) → mismo endpoint
+
+### 3.5c `<PagosConfirmadosLista>`
+
+```ts
+// components/pagos/PagosConfirmadosLista.tsx
+type PagoConfirmado = { id: number; mes: number; anio: number; monto: number; fechaPago: string }
+```
+- Muestra pagos mensuales confirmados (2 por defecto, "Ver más" para el resto)
+- `fechaPago` = `Date.UTC(anio, mes-1, fechaPagoVig, 12)` — día de pago del mes, no `confirmadoEn`
+
+### 3.5d `<EditarAbonoForm>`
+
+```ts
+// components/pagos/EditarAbonoForm.tsx
+type Props = {
+  abono: { id: number; monto: number; fechaAbono: string }
+  onCancel: () => void
+  onSuccess: () => void
+}
+```
+- Edición inline del monto y fecha de un abono existente (RN-013)
+- `PUT /api/abonos/[id]`
 
 ---
 
@@ -576,28 +620,29 @@ Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
 
 ---
 
-### 4.6 `POST /api/pagos`
+### 4.6 `POST /api/abonos`
 
-**BRD:** PR-002, RN-011, RN-012, RN-013
+**BRD:** PR-002, RN-011, RN-012, RN-017, RN-018
 
 ```ts
 // Body
 {
   arrendatarioId: number
-  mes: number
-  anio: number
   monto: number
-  fechaAbono: string   // ISO date
+  fechaAbono: string   // ISO date (permite retroactiva)
 }
 // Validaciones:
-// - mes/anio no puede ser futuro (RN-011) → 422
-// - monto > 0
+// - monto > 0 y <= LIMITES.MONTO_MAX
+// - creditoCiclo + monto > arrendatario.monto → 422 (RN-017)
+//   Mensaje 1: "Ya hay $X disponibles. No puedes agregar más hasta confirmar el mes."
+//   Mensaje 2: "El abono excede el cupo. Máximo: $espacio"
 // Response: { data: { id } }
+// Nota: sin campo mes/anio — el abono no tiene mes destino (RN-011)
 ```
 
 ---
 
-### 4.7 `PUT /api/pagos/[id]`
+### 4.6b `PUT /api/abonos/[id]`
 
 **BRD:** RN-013 (solo editar, no eliminar)
 
@@ -608,6 +653,25 @@ Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
   fechaAbono?: string
 }
 // No se permite DELETE (RN-013)
+```
+
+---
+
+### 4.6c `POST /api/pagos-mensuales`
+
+**BRD:** RN-018 — confirmación del mes (cierra el ciclo de abonos)
+
+```ts
+// Body
+{
+  arrendatarioId: number
+  mes: number
+  anio: number
+}
+// Lógica:
+// - upsert PagoMensual { arrendatarioId, mes, anio, monto, confirmadoEn: new Date() }
+// - uniqueConstraint: (arrendatarioId, mes, anio)
+// Response: { data: { id } }
 ```
 
 ---
@@ -726,36 +790,36 @@ Endpoint que ejecuta Vercel Cron diariamente a las 9:00 AM.
 ```ts
 // BRD: DA-010, RN-009
 
-// Calcula estado de pago de un arrendatario en un mes dado
-// Firma REAL (ver lib/negocio/semaforo.ts). El orden de args coincide con la
-// implementación; tests en lib/negocio/semaforo.test.ts validan la lógica.
+// Determina el estado semáforo — basado en PagoMensual, no en suma de abonos
 calcularEstadoPago(
-  montoEsperado: number,
-  montoAbonado: number,
-  fechaPagoVig: number,    // día del mes (1-31)
+  fechaPagoVig: number,  // día del mes (1-31)
   hoy: Date,
-  mes: number,             // 1-12
-  anio: number
-): 'pagado' | 'parcial' | 'vencido'
-// Lógica (3 estados, NO 4 — alineado con BRD §6 DA-010):
-// - 'pagado':  montoAbonado >= montoEsperado
-//              O BIEN montoAbonado === 0 y fechaDePagoVig aún no llegó (no hay deuda exigible)
-// - 'parcial': 0 < montoAbonado < montoEsperado
-// - 'vencido': montoAbonado === 0 y hoyChile >= fechaDePagoVig (fecha-solo en America/Santiago)
+  mes: number,           // 1-12
+  anio: number,
+  pagoConfirmado: boolean  // true si existe PagoMensual para ese mes
+): 'pagado' | 'pendiente' | 'vencido'
+// Lógica (3 estados — BRD §6 DA-010 v1.1):
+// - 'pagado':   pagoConfirmado === true
+// - 'pendiente': !pagoConfirmado y hoyChile < fechaDePagoVig
+// - 'vencido':  !pagoConfirmado y hoyChile >= fechaDePagoVig
 //
-// Importante: NO existe estado 'impago' como string distinto. El verde cubre
-// dos sub-casos visualmente (ya pagó / aún no debe pagar); el componente UI
-// usa `calcularDiasRestantes` si necesita distinguirlos.
+// IMPORTANTE: el estado 'parcial' ya NO existe desde v1.1.
+// El progreso de abonos (barra $X/$Y) se muestra en el detalle, no en el semáforo.
+// La comparación de fechas se hace en TZ America/Santiago (Vercel corre en UTC).
 
-// Calcula días restantes hasta fecha de pago
+// Días restantes hasta la fecha de pago del mes actual (en TZ Chile)
 calcularDiasRestantes(
   fechaPagoVig: number,
-  mes: number,
-  anio: number,
-  hoy: Date = new Date()
+  hoy: Date
 ): number
-// Positivo = días hasta el pago
-// Negativo = días de vencimiento
+// Positivo = días hasta el pago · Negativo = días de atraso
+
+// Días hasta el PRÓXIMO pago (si el mes actual ya está pagado, apunta al siguiente mes)
+calcularDiasParaProximoPago(
+  fechaPagoVig: number,
+  hoy: Date,
+  mesActualPagado: boolean
+): number
 ```
 
 ---
@@ -875,6 +939,39 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 
 ---
 
+### 5.6b `lib/negocio/abonos.ts` *(nuevo en v1.1)*
+
+```ts
+// BRD: RN-017, RN-018
+
+// Abonos del ciclo actual: los registrados DESPUÉS del último PagoMensual.confirmadoEn.
+// Si no hay PagoMensual → todos los abonos son del ciclo.
+// Confirmar el mes reinicia el ciclo (los abonos anteriores al corte no cuentan).
+export function abonosDelCiclo<T extends { createdAt: Date }>(
+  abonos: T[],
+  pagosMensuales: { confirmadoEn: Date }[]
+): T[]
+```
+
+---
+
+### 5.6c `lib/negocio/formato.ts` — helpers de formato
+
+```ts
+// Fecha de HOY en zona local como "YYYY-MM-DD".
+// Usar SIEMPRE en vez de new Date().toISOString().split("T")[0]
+// que da UTC y puede adelantar un día en Chile (UTC-4/-3).
+export function fechaHoyLocal(): string
+
+// Formato CLP con puntos: 150000 → "150.000"
+export function formatearMonto(value: string | number): string
+
+// Parsea string CLP a number: "150.000" → 150000
+export function parseMonto(value: string): number
+```
+
+---
+
 ### 5.7 `lib/validaciones/*` — Validadores deterministas
 
 Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Implementadas en `lib/validaciones/pagos.ts`, tests verdes en `lib/validaciones/pagos.test.ts` (7 tests).
@@ -908,26 +1005,12 @@ validarMesPago(
 //   (6,  2027) → INVÁLIDO (13 meses → "fuera de rango: máximo 12 meses adelante")
 //   (1,  2028) → INVÁLIDO (más de un año)
 
-// RN-017: Bloquea sobrepago. El total abonado en (mes, anio) no puede
-// superar el montoEsperado del arrendatario para ese mes.
-// Implementación: lib/validaciones/pagos.ts
-validarSobrepago(
-  montoAbonoNuevo: number,
-  montoEsperado: number,
-  totalAbonadoActual: number   // suma de abonos ya registrados ese mes
-): { valido: boolean; error?: string }
-// Pseudocódigo:
-//   si totalAbonadoActual + montoAbonoNuevo > montoEsperado:
-//     error = "El abono supera lo esperado para ese mes (RN-017).
-//              Reduzca el monto o elija otro mes (anticipo)."
-//     return { valido: false, error }
-//   return { valido: true }
-// Casos (montoEsperado = 150000):
-//   (50000, 150000, 0)      → válido (primer abono parcial)
-//   (150000, 150000, 0)     → válido (pago completo)
-//   (100000, 150000, 50000) → válido (completa el mes)
-//   (150000, 150000, 150000) → INVÁLIDO (mes ya completo)
-//   (100000, 150000, 100000) → INVÁLIDO (excede por 50000)
+// RN-017: Cap de ciclo — implementado directamente en app/api/abonos/route.ts
+// usando abonosDelCiclo() de lib/negocio/abonos.ts.
+// La función validarSobrepago() ya no es la ruta principal de validación del cap.
+// El cap se calcula como:
+//   creditoCiclo = abonosDelCiclo(abonos, pagosMensuales).reduce((s,a) => s+a.monto, 0)
+//   si creditoCiclo + montoNuevo > arrendatario.monto → 422
 
 // RN-001: Una habitación = un arrendatario activo a la vez.
 // CB-007: El sistema bloquea la asignación si la habitación está ocupada.
@@ -997,17 +1080,21 @@ Admin toca habitación libre en grilla
   → Habitación 7 aparece en color según estado
 ```
 
-### 7.2 Registrar abono parcial
+### 7.2 Registrar abono y confirmar mes
 
 ```
-Admin toca habitación en grilla (🟡 o 🔴)
+Admin toca habitación en grilla (🟡 pendiente o 🔴 vencido)
   → Navega a /arrendatarios/7
-  → Ve historial: mayo 2026 — $0 de $150.000 — 🔴
-  → Toca "Registrar abono"
-  → Modal <PagoForm>: mes=Mayo, monto=80000, fecha=hoy
-  → POST /api/pagos
-  → Modal cierra, página recarga
-  → Mayo 2026 → 🟡 $80.000 de $150.000
+  → Ve abonos acumulados: $0 / $150.000 (barra vacía)
+  → Toca "+ Abono" → navega a /arrendatarios/7/pago
+  → Formulario: monto=150000, fecha=hoy
+  → POST /api/abonos
+  → Barra llena: $150.000 / $150.000 (verde)
+  → Botón izquierdo cambia a "Pagar con abonos"
+  → Admin toca "Pagar con abonos"
+  → POST /api/pagos-mensuales { mes, anio }
+  → Semáforo → 🟢, botón → "✓ Mes pagado"
+  → Ciclo reinicia: creditoCiclo = $0
 ```
 
 ### 7.3 Prórroga permanente
@@ -1085,4 +1172,4 @@ Orden recomendado para construir de adentro hacia afuera, validando en Vercel en
 
 ---
 
-*Spec generado el 2026-05-16. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*
+*Spec generado el 2026-05-16, actualizado el 2026-05-31. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*

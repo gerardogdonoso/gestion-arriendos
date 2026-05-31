@@ -1,8 +1,9 @@
 # BRD — App de Gestión de Arriendos v1.0
 
-**Fecha:** 2026-04-29
+**Fecha original:** 2026-04-29
+**Última actualización:** 2026-05-31
 **Estado:** Aprobado
-**Versión:** 1.0 — Cierre de análisis
+**Versión:** 1.1 — Actualización post-implementación (modelo Abono + PagoMensual)
 
 ---
 
@@ -17,7 +18,7 @@
 ### Dentro del alcance
 
 - `[AL-001]` Gestión de arrendatarios (alta, baja, cambio de habitación)
-- `[AL-002]` Registro de pagos y abonos parciales con semáforo de estado
+- `[AL-002]` Registro de abonos (dinero recibido: fecha + monto) y confirmación mensual del pago con semáforo de estado
 - `[AL-003]` Gestión de prórrogas temporal y permanente
 - `[AL-004]` Cálculo y registro de penalización por prórroga permanente
 - `[AL-005]` Alertas automáticas vía WhatsApp Meta API al administrador y al arrendatario
@@ -82,13 +83,14 @@
 - `[RN-008]` Cambio de monto aplica desde ese mes en adelante; historial previo conserva montos originales
 - `[RN-009]` La alerta se envía 1 día antes de la fecha de pago vigente (prórroga si aplica, original si no)
 - `[RN-010]` Al cambiar de habitación: todos los datos viajan con el arrendatario. El sistema bloquea la asignación si la habitación destino está ocupada. El monto lo define el administrador en el momento del cambio
-- `[RN-011]` Los abonos pueden registrarse para el mes actual, meses pasados (retroactivos, ver RN-012) o meses futuros hasta **12 meses adelante** (anticipos). El sistema valida que `mes/anio` esté en la ventana `[hoy − ∞, hoy + 12 meses]`. Mas allá de 12 meses futuro → rechazo con error claro.
-- `[RN-012]` Los pagos pueden registrarse con fecha retroactiva
-- `[RN-013]` Los pagos no se pueden eliminar, solo editar
-- `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan
+- `[RN-011]` Los abonos **no tienen mes de destino** — solo registran fecha (cuándo se recibió el dinero) y monto. Se permite registrar con fecha retroactiva (RN-012). El ciclo determina a qué mes "pertenecen" (ver RN-018).
+- `[RN-012]` Los abonos pueden registrarse con fecha retroactiva.
+- `[RN-013]` Los abonos no se pueden eliminar, solo editar.
+- `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan.
 - `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
-- `[RN-017]` **Sobrepago bloqueado**: el sistema rechaza un abono si `totalAbonadoActual(mes,anio) + montoAbonoNuevo > montoEsperado(arrendatario, mes, anio)`. El usuario debe reducir el monto o elegir otro mes (anticipo, RN-011). Previene errores operativos como registrar dos veces el mismo pago. Implementado en `lib/validaciones/pagos.ts:validarSobrepago` (ver SPEC §5.7).
+- `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > monto`. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`.
+- `[RN-018]` **Modelo de ciclo**: los abonos se acumulan hasta cubrir el monto mensual → el admin confirma el mes (crea un `PagoMensual`) → el ciclo se reinicia. `abonosDelCiclo` solo cuenta abonos registrados después del último `PagoMensual.confirmadoEn`. Si no hay ningún `PagoMensual`, todos los abonos son del ciclo. La confirmación del mes es **siempre manual** — el admin decide cuándo cerrar el ciclo.
 
 ---
 
@@ -104,21 +106,32 @@
 - `[DA-006]` Monto mensual acordado (puede cambiar, aplica desde el mes del cambio)
 - `[DA-007]` Estado: activo / dado de baja
 
-### Pagos
+### Abono (dinero recibido)
 
-- `[DA-008]` Fecha de cada abono
-- `[DA-009]` Monto de cada abono
+- `[DA-008]` Fecha en que se recibió el abono (`fechaAbono`, permite retroactiva)
+- `[DA-009]` Monto del abono
+
+### PagoMensual (confirmación del mes)
+
+- `[DA-008b]` Mes y año confirmados (`mes`, `anio`)
+- `[DA-008c]` Monto acordado ese mes (`monto`)
+- `[DA-008d]` Fecha y hora de confirmación (`confirmadoEn`) — actúa como corte de ciclo para `abonosDelCiclo`
+- Restricción de unicidad: `(arrendatarioId, mes, anio)` — un solo PagoMensual por arrendatario por mes
+
+### Semáforo
+
 - `[DA-010]` **Estado semáforo** — 3 estados deterministas (alineados con `lib/negocio/semaforo.ts`):
 
   | Color | String en código | Condición exacta |
   |---|---|---|
-  | 🟢 Verde | `"pagado"` | `totalAbonado >= montoEsperado` **O BIEN** `totalAbonado === 0` y aún no llegó el día de pago (no hay deuda exigible) |
-  | 🟡 Amarillo | `"parcial"` | `0 < totalAbonado < montoEsperado` |
-  | 🔴 Rojo | `"vencido"` | `totalAbonado === 0` y `hoyChile >= díaDePagoVigente` (comparación fecha-solo en `America/Santiago`) |
+  | 🟢 Verde | `"pagado"` | Existe `PagoMensual` confirmado para ese mes (`pagoConfirmado = true`) |
+  | 🟡 Amarillo | `"pendiente"` | No hay `PagoMensual` y `hoyChile < díaDePagoVigente` (aún no vence) |
+  | 🔴 Rojo | `"vencido"` | No hay `PagoMensual` y `hoyChile >= díaDePagoVigente` |
 
   **Notas para implementadores**:
-  - No existe estado `"impago"` en el código. El verde cubre "aún no debe pagar" y "ya pagó"; la distinción visual entre ambos casos es responsabilidad del componente UI (mostrar `diasRestantes`).
-  - La comparación de fechas se hace en TZ `America/Santiago` (Vercel corre en UTC). Ver `lib/negocio/semaforo.ts:ymdEnChile()` y tests en `lib/negocio/semaforo.test.ts`.
+  - El estado `"parcial"` **no existe** en el código desde v1.1. Fue reemplazado por `"pendiente"`.
+  - El progreso de abonos (barra $X/$Y) se muestra en el detalle del arrendatario — no afecta el semáforo de la grilla.
+  - La comparación de fechas se hace en TZ `America/Santiago` (Vercel corre en UTC). Ver `lib/negocio/semaforo.ts:ymdEnChile()`.
 
 ### Prórrogas
 
@@ -136,8 +149,8 @@
 
 ## §7. Casos borde
 
-- `[CB-001]` Pago registrado en mes pasado (retroactivo) → permitido
-- `[CB-002]` Pago registrado en mes futuro → bloqueado por el sistema
+- `[CB-001]` Abono registrado con fecha retroactiva → permitido (RN-012)
+- `[CB-002]` ~~Abono en mes futuro~~ — eliminado: el abono no tiene "mes de destino". El cap del ciclo (RN-017) impide exceder el monto mensual.
 - `[CB-003]` Mes termina sin pago ni prórroga registrada → alerta al administrador
 - `[CB-004]` Estado "fecha de pago vencida" visible — resolución manual, no bloquea otras funciones
 - `[CB-005]` Dos arrendatarios con misma fecha de pago → alertas enviadas por separado
@@ -233,4 +246,4 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 
 | Objetivo | Procesos | Reglas | Criterios de aceptación |
 |----------|----------|--------|------------------------|
-| OB-001 | PR-001 a PR-008, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-014 | CA-001 a CA-006 |
+| OB-001 | PR-001 a PR-008, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-018 | CA-001 a CA-006 |
