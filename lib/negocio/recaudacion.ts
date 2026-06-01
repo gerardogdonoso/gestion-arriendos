@@ -16,8 +16,8 @@ export type DetalleArrendatario = {
 
 const PRIORIDAD_ESTADO: Record<DetalleArrendatario["estado"], number> = {
   vencido: 0,
-  pendiente: 1,
-  pagado: 2,
+  pagado: 1,
+  pendiente: 2,
 };
 
 export type MesRecaudacion = {
