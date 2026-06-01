@@ -7,6 +7,7 @@ import {
   calcularDiasRestantes,
   calcularEstadoPago,
   tieneDeudaVencida,
+  ultimoMesConDeuda,
 } from "./semaforo";
 
 describe("calcularEstadoPago", () => {
@@ -165,5 +166,57 @@ describe("calcularDiasParaProximoPago", () => {
     const hoyDic = new Date(Date.UTC(2026, 11, 20, 12, 0, 0)); // 20-dic-2026
     // día 8 → próximo 8 de enero = 19 días
     expect(calcularDiasParaProximoPago(8, hoyDic, true)).toBe(19);
+  });
+
+  it("con deuda histórica: días desde el último mes impago (negativo)", () => {
+    // hoy = 1-jun-2026, último impago = mayo-2026, día de pago = 25
+    // mayo-25 → jun-1 = -7 días
+    const HOY_JUN = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
+    expect(calcularDiasParaProximoPago(25, HOY_JUN, false, { mes: 5, anio: 2026 })).toBe(-7);
+  });
+
+  it("con deuda histórica pero mes pagado: ignora la deuda, apunta al mes siguiente", () => {
+    const HOY_JUN = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
+    // mesActualPagado=true → julio-25, aunque haya deuda pasada
+    expect(calcularDiasParaProximoPago(25, HOY_JUN, true, { mes: 5, anio: 2026 })).toBe(54);
+  });
+
+  it("sin deuda histórica (null): comportamiento normal hacia el mes actual", () => {
+    const HOY_JUN = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
+    expect(calcularDiasParaProximoPago(25, HOY_JUN, false, null)).toBe(24);
+  });
+});
+
+describe("ultimoMesConDeuda", () => {
+  const entrada = new Date(Date.UTC(2026, 2, 25, 12, 0, 0)); // 25-mar-2026
+
+  it("sin pagos: retorna el mes inmediatamente anterior al actual", () => {
+    // hoy = jun → último mes sin pagar = mayo
+    expect(ultimoMesConDeuda([], entrada, 6, 2026)).toEqual({ mes: 5, anio: 2026 });
+  });
+
+  it("todos los meses pagados: retorna null", () => {
+    const pagos = [
+      { mes: 3, anio: 2026 },
+      { mes: 4, anio: 2026 },
+      { mes: 5, anio: 2026 },
+    ];
+    expect(ultimoMesConDeuda(pagos, entrada, 6, 2026)).toBeNull();
+  });
+
+  it("falta el último mes: retorna ese mes", () => {
+    const pagos = [{ mes: 3, anio: 2026 }, { mes: 4, anio: 2026 }];
+    expect(ultimoMesConDeuda(pagos, entrada, 6, 2026)).toEqual({ mes: 5, anio: 2026 });
+  });
+
+  it("falta un mes intermedio y también el último: retorna el más reciente", () => {
+    // marzo pagado, abril NO, mayo NO → último impago = mayo
+    const pagos = [{ mes: 3, anio: 2026 }];
+    expect(ultimoMesConDeuda(pagos, entrada, 6, 2026)).toEqual({ mes: 5, anio: 2026 });
+  });
+
+  it("entró este mes: retorna null (no hay meses anteriores)", () => {
+    const entradaJun = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
+    expect(ultimoMesConDeuda([], entradaJun, 6, 2026)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
@@ -80,6 +80,10 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
         anioActual
       );
 
+      const ultimoDeuda = mesActualPagado
+        ? null
+        : ultimoMesConDeuda(arrendatario.pagosMensuales, arrendatario.fechaEntrada, mesActual, anioActual);
+
       return {
         piso,
         numero,
@@ -95,7 +99,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             mesActualPagado,
             deudaVencida
           ),
-          diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado),
+          diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, ultimoDeuda),
         },
       };
     });

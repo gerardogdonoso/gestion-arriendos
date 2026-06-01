@@ -100,18 +100,55 @@ export function calcularDiasRestantes(
 }
 
 /**
+ * Retorna el último mes (más reciente) anterior al actual sin PagoMensual confirmado.
+ * Retorna null si todos los meses desde la entrada están pagados.
+ * Usado para calcular "días vencidos" desde el pago histórico más reciente atrasado.
+ */
+export function ultimoMesConDeuda(
+  pagosMensuales: Array<{ mes: number; anio: number }>,
+  fechaEntrada: Date,
+  mesActual: number,
+  anioActual: number
+): { mes: number; anio: number } | null {
+  const entrada = ymdEnChile(fechaEntrada);
+  let anio = entrada.anio;
+  let mes  = entrada.mes;
+  let ultimoImpago: { mes: number; anio: number } | null = null;
+
+  while (anio < anioActual || (anio === anioActual && mes < mesActual)) {
+    const pagado = pagosMensuales.some((p) => p.mes === mes && p.anio === anio);
+    if (!pagado) ultimoImpago = { mes, anio };
+    mes++;
+    if (mes > 12) { mes = 1; anio++; }
+  }
+
+  return ultimoImpago;
+}
+
+/**
  * Calcula los días hasta el próximo pago considerando si el mes actual ya
- * está pagado:
- *   - Si mesActualPagado = true → días hasta el día de pago del mes siguiente
- *   - Si mesActualPagado = false → días hasta el día de pago del mes actual
- *     (negativo si ya venció = días de atraso sin pagar)
+ * está pagado y si hay deuda histórica de meses anteriores:
+ *   - mesActualPagado = true  → días hasta el día de pago del mes siguiente
+ *   - mesActualPagado = false + ultimoMesImpago → días desde el vencimiento
+ *     del último mes impago (negativo = días vencidos acumulados)
+ *   - mesActualPagado = false + sin deuda → días hasta el día de pago del mes actual
  */
 export function calcularDiasParaProximoPago(
   fechaPagoVig: number,
   hoy: Date,
-  mesActualPagado: boolean
+  mesActualPagado: boolean,
+  ultimoMesImpago?: { mes: number; anio: number } | null
 ): number {
   const h = ymdEnChile(hoy);
+  const hoyUtc = Date.UTC(h.anio, h.mes - 1, h.dia);
+
+  // Hay deuda de meses anteriores y el mes actual no está pagado:
+  // mostrar días desde el vencimiento del último mes impago (valor negativo)
+  if (!mesActualPagado && ultimoMesImpago) {
+    const pagoUtc = Date.UTC(ultimoMesImpago.anio, ultimoMesImpago.mes - 1, fechaPagoVig);
+    return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));
+  }
+
   let anioObj = h.anio;
   let mesObj = h.mes;
 
@@ -123,7 +160,6 @@ export function calcularDiasParaProximoPago(
     }
   }
 
-  const hoyUtc  = Date.UTC(h.anio, h.mes - 1, h.dia);
   const pagoUtc = Date.UTC(anioObj, mesObj - 1, fechaPagoVig);
   return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));
 }
