@@ -72,8 +72,8 @@ export function calcularEstadoPago(
   pagoConfirmado: boolean,
   deudaVencida: boolean = false
 ): EstadoPago {
-  if (deudaVencida) return "vencido";  // deuda de meses anteriores → rojo siempre
-  if (pagoConfirmado) return "pagado";
+  if (pagoConfirmado) return "pagado";  // pagó el mes actual → verde siempre
+  if (deudaVencida) return "vencido";  // no pagó este mes + deuda anterior → rojo
 
   const h = ymdEnChile(hoy);
   const hoyMs  = Date.UTC(h.anio, h.mes - 1, h.dia);

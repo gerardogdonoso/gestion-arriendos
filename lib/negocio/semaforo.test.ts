@@ -60,6 +60,15 @@ describe("calcularEstadoPago", () => {
     expect(calcularEstadoPago(8, HOY, 4, 2026, false)).toBe("vencido"); // abril
     expect(calcularEstadoPago(1, HOY, 1, 2026, false)).toBe("vencido"); // enero
   });
+
+  it("retorna 'pagado' cuando pagó el mes actual aunque tenga deuda histórica", () => {
+    // pagoConfirmado=true tiene prioridad sobre deudaVencida=true
+    expect(calcularEstadoPago(10, HOY, 5, 2026, true, true)).toBe("pagado");
+  });
+
+  it("retorna 'vencido' cuando NO pagó el mes actual y tiene deuda histórica", () => {
+    expect(calcularEstadoPago(10, HOY, 5, 2026, false, true)).toBe("vencido");
+  });
 });
 
 describe("calcularDiasRestantes", () => {
