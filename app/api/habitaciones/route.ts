@@ -3,7 +3,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes, ymdEnChile } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 
 const TOTAL_HABITACIONES = 20;
@@ -11,8 +11,7 @@ const TOTAL_HABITACIONES = 20;
 export async function GET() {
   try {
     const hoy = new Date();
-    const mesActual = hoy.getMonth() + 1;
-    const anioActual = hoy.getFullYear();
+    const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
 
     const arrendatarios = await prisma.arrendatario.findMany({
       where: { estado: "activo" },

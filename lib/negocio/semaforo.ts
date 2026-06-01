@@ -13,7 +13,7 @@ const TZ = "America/Santiago";
 // Fecha (Y/M/D) interpretada en zona horaria de Chile. Necesario porque
 // Vercel corre en UTC: sin esto, "vencido" se dispara horas antes de
 // medianoche local en Chile (UTC-4/-3).
-function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
+export function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,
     year: "numeric",
@@ -22,6 +22,13 @@ function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
   }).formatToParts(d);
   const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
   return { anio: get("year"), mes: get("month"), dia: get("day") };
+}
+
+// Día del mes (1-31) de una fecha, interpretado en zona horaria de Chile.
+// Usar en lugar de Date.getDate() para fechas almacenadas en UTC (Prisma),
+// que en Vercel devolverían el día UTC, no el día local de Chile.
+export function diaEnChile(d: Date): number {
+  return ymdEnChile(d).dia;
 }
 
 function aEntero(anio: number, mes: number, dia: number): number {
@@ -47,11 +54,15 @@ export function calcularEstadoPago(
 ): EstadoPago {
   if (pagoConfirmado) return "pagado";
 
+  // Días restantes hasta la fecha de pago (Chile TZ, cruzando meses correctamente)
   const h = ymdEnChile(hoy);
-  if (aEntero(h.anio, h.mes, h.dia) >= aEntero(anio, mes, fechaPagoVig)) {
-    return "vencido";
-  }
-  return "pendiente";
+  const hoyMs  = Date.UTC(h.anio, h.mes - 1, h.dia);
+  const pagoMs = Date.UTC(anio, mes - 1, fechaPagoVig);
+  const diasRestantes = Math.round((pagoMs - hoyMs) / (1000 * 60 * 60 * 24));
+
+  if (diasRestantes < 0)  return "vencido";   // ya venció sin pagar
+  if (diasRestantes <= 1) return "pendiente"; // vence hoy o mañana → alerta
+  return "pagado";                            // > 1 día → verde, sin urgencia
 }
 
 /**

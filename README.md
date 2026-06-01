@@ -103,11 +103,13 @@ Implementadas en `lib/negocio/` con tests en `*.test.ts` adyacentes:
 
 ## Semáforo de pagos (DA-010)
 
-| Color | Estado |
-|---|---|
-| 🟢 Verde | Pagado completo |
-| 🟡 Amarillo | Abono parcial |
-| 🔴 Rojo | Impago (vencido) |
+| Color | Estado | Condición |
+|---|---|---|
+| 🟢 Verde | Al día | Mes pagado, o faltan **más de 1 día** para el vencimiento |
+| 🟡 Amarillo | Por vencer | Sin pagar y **falta 1 día o vence hoy** (alerta de proximidad) |
+| 🔴 Rojo | Vencido | Sin pagar y **ya pasó** el día de pago |
+
+> El amarillo es una alerta que se activa **solo el día previo** al vencimiento; antes de eso el arrendatario está al día (verde).
 
 ## Licencia
 

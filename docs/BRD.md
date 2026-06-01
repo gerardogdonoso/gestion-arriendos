@@ -124,11 +124,14 @@
 
   | Color | String en código | Condición exacta |
   |---|---|---|
-  | 🟢 Verde | `"pagado"` | Existe `PagoMensual` confirmado para ese mes (`pagoConfirmado = true`) |
-  | 🟡 Amarillo | `"pendiente"` | No hay `PagoMensual` y `hoyChile < díaDePagoVigente` (aún no vence) |
-  | 🔴 Rojo | `"vencido"` | No hay `PagoMensual` y `hoyChile >= díaDePagoVigente` |
+  | 🟢 Verde (al día) | `"pagado"` | Existe `PagoMensual` confirmado **o** faltan **más de 1 día** para el día de pago vigente (`diasRestantes > 1`) |
+  | 🟡 Amarillo (por vencer) | `"pendiente"` | No hay `PagoMensual` y falta **1 día o vence hoy** (`0 <= diasRestantes <= 1`) |
+  | 🔴 Rojo (vencido) | `"vencido"` | No hay `PagoMensual` y **ya pasó** el día de pago (`diasRestantes < 0`) |
+
+  donde `diasRestantes = díaDePagoVigente − hoyChile` (en días, TZ `America/Santiago`).
 
   **Notas para implementadores**:
+  - **v1.2** — El amarillo es una **alerta de proximidad**: se activa solo 1 día antes del vencimiento (o el mismo día), no durante todo el período previo. Antes de eso el arrendatario está al día (verde). Ejemplo: día de pago 30, hoy 1 → faltan 29 días → 🟢 verde, no amarillo.
   - El estado `"parcial"` **no existe** en el código desde v1.1. Fue reemplazado por `"pendiente"`.
   - El progreso de abonos (barra $X/$Y) se muestra en el detalle del arrendatario — no afecta el semáforo de la grilla.
   - La comparación de fechas se hace en TZ `America/Santiago` (Vercel corre en UTC). Ver `lib/negocio/semaforo.ts:ymdEnChile()`.
