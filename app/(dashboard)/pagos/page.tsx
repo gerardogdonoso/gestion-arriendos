@@ -5,11 +5,12 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
-import { calcularEstadoPago, calcularDiasRestantes, ymdEnChile } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
 
 export default async function PagosPage() {
   const hoy = new Date();
-  const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+  const mesActual = hoy.getMonth() + 1;
+  const anioActual = hoy.getFullYear();
 
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },

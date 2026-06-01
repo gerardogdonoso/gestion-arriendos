@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, ymdEnChile } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
@@ -41,7 +41,8 @@ export default async function ArrendatarioDetallePage({
   if (!arrendatario) notFound();
 
   const hoy = new Date();
-  const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+  const mesActual = hoy.getMonth() + 1;
+  const anioActual = hoy.getFullYear();
 
   const prorrogaActiva =
     arrendatario.prorrogas.find(

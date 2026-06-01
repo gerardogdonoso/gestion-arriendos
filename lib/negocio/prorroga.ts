@@ -2,7 +2,6 @@
 // Fuente de verdad: docs/BRD.md §5
 
 import type { TipoProrroga } from "@/types";
-import { ymdEnChile, diaEnChile } from "@/lib/negocio/semaforo";
 
 /**
  * Determina el DÍA del mes vigente para el pago, considerando prórroga activa.
@@ -26,12 +25,12 @@ export function obtenerFechaPagoVigente(
   if (!prorroga) return fechaPagoOrig;
 
   if (prorroga.tipo === "permanente") {
-    return diaEnChile(prorroga.nuevaFechaPago);
+    return prorroga.nuevaFechaPago.getDate();
   }
 
   if (prorroga.tipo === "temporal") {
     if (prorroga.mes === mesActual && prorroga.anio === anioActual) {
-      return diaEnChile(prorroga.nuevaFechaPago);
+      return prorroga.nuevaFechaPago.getDate();
     }
     return fechaPagoOrig;
   }
@@ -43,7 +42,8 @@ export function obtenerFechaPagoVigente(
  * RN-011: no se pueden registrar pagos de meses futuros.
  */
 export function esMesFuturo(mes: number, anio: number, hoy: Date): boolean {
-  const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+  const mesActual = hoy.getMonth() + 1;
+  const anioActual = hoy.getFullYear();
   if (anio > anioActual) return true;
   if (anio === anioActual && mes > mesActual) return true;
   return false;

@@ -17,39 +17,25 @@ describe("calcularEstadoPago", () => {
     expect(calcularEstadoPago(10, HOY, 5, 2026, true)).toBe("pagado");
   });
 
-  it("retorna 'pagado' (al día) cuando faltan más de 1 día para el pago", () => {
-    // hoy = 15-may, día de pago = 20 → faltan 5 días → al día (verde)
-    expect(calcularEstadoPago(20, HOY, 5, 2026, false)).toBe("pagado");
-    // día de pago = 30 → faltan 15 días → al día (verde)
-    expect(calcularEstadoPago(30, HOY, 5, 2026, false)).toBe("pagado");
+  it("retorna 'pendiente' cuando no confirmado y aún no vence (hoy < dia de pago)", () => {
+    // hoy = 15-may, día de pago = 20 → 5 días antes del vencimiento
+    expect(calcularEstadoPago(20, HOY, 5, 2026, false)).toBe("pendiente");
   });
 
-  it("retorna 'pendiente' solo cuando falta 1 día o vence hoy", () => {
-    // hoy = 15-may, día de pago = 16 → falta 1 día → por vencer (amarillo)
-    expect(calcularEstadoPago(16, HOY, 5, 2026, false)).toBe("pendiente");
-    // día de pago = 15 → vence hoy → por vencer (amarillo, último día para pagar)
-    expect(calcularEstadoPago(15, HOY, 5, 2026, false)).toBe("pendiente");
-  });
-
-  it("retorna 'vencido' cuando ya pasó el día de pago", () => {
-    // hoy = 15-may, día de pago = 14 → venció ayer → vencido (rojo)
-    expect(calcularEstadoPago(14, HOY, 5, 2026, false)).toBe("vencido");
-    // día de pago = 10 → 5 días después → vencido
+  it("retorna 'vencido' cuando no confirmado y ya pasó el día de pago", () => {
+    // hoy = 15-may, día de pago = 10 → 5 días después del vencimiento
     expect(calcularEstadoPago(10, HOY, 5, 2026, false)).toBe("vencido");
   });
 
-  it("respeta TZ Chile en el límite del día (UTC vs America/Santiago)", () => {
+  it("retorna 'vencido' exactamente el día del vencimiento (límite 00:00 TZ Chile)", () => {
     // hoy = 2026-05-15 03:00 UTC = 2026-05-14 23:00 Chile (UTC-4)
-    // En Chile aún es día 14. Día de pago 15 → falta 1 día → pendiente
-    const hoy14ChilePM = new Date(Date.UTC(2026, 4, 15, 3, 0, 0));
-    expect(calcularEstadoPago(15, hoy14ChilePM, 5, 2026, false)).toBe("pendiente");
+    // Día de pago 15. En Chile aún es 14 → NO vencido aún
+    const hoy14h59ChilePM = new Date(Date.UTC(2026, 4, 15, 3, 0, 0));
+    expect(calcularEstadoPago(15, hoy14h59ChilePM, 5, 2026, false)).toBe("pendiente");
 
-    // hoy = 2026-05-15 05:00 UTC = 2026-05-15 01:00 Chile → ya es día 15
-    // Día de pago 15 → vence hoy → pendiente (aún no rojo)
-    const hoy15ChileAM = new Date(Date.UTC(2026, 4, 15, 5, 0, 0));
-    expect(calcularEstadoPago(15, hoy15ChileAM, 5, 2026, false)).toBe("pendiente");
-    // Día de pago 14 → venció ayer → vencido
-    expect(calcularEstadoPago(14, hoy15ChileAM, 5, 2026, false)).toBe("vencido");
+    // hoy = 2026-05-15 05:00 UTC = 2026-05-15 01:00 Chile → ya es el día 15 → vencido
+    const hoy15h01ChileAM = new Date(Date.UTC(2026, 4, 15, 5, 0, 0));
+    expect(calcularEstadoPago(15, hoy15h01ChileAM, 5, 2026, false)).toBe("vencido");
   });
 
   it("retorna 'vencido' para meses pasados sin confirmar", () => {

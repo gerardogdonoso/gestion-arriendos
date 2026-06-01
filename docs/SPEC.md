@@ -798,14 +798,11 @@ calcularEstadoPago(
   anio: number,
   pagoConfirmado: boolean  // true si existe PagoMensual para ese mes
 ): 'pagado' | 'pendiente' | 'vencido'
-// Lógica (3 estados — BRD §6 DA-010 v1.2):
-//   diasRestantes = fechaDePagoVig - hoyChile  (días, TZ America/Santiago)
-// - 'pagado'    (verde, al día):   pagoConfirmado === true  ||  diasRestantes > 1
-// - 'pendiente' (amarillo, por vencer): !pagoConfirmado  &&  0 <= diasRestantes <= 1
-// - 'vencido'   (rojo):            !pagoConfirmado  &&  diasRestantes < 0
+// Lógica (3 estados — BRD §6 DA-010 v1.1):
+// - 'pagado':   pagoConfirmado === true
+// - 'pendiente': !pagoConfirmado y hoyChile < fechaDePagoVig
+// - 'vencido':  !pagoConfirmado y hoyChile >= fechaDePagoVig
 //
-// v1.2: el amarillo es alerta de proximidad — se activa 1 día antes del
-// vencimiento (o el mismo día), no durante todo el período previo.
 // IMPORTANTE: el estado 'parcial' ya NO existe desde v1.1.
 // El progreso de abonos (barra $X/$Y) se muestra en el detalle, no en el semáforo.
 // La comparación de fechas se hace en TZ America/Santiago (Vercel corre en UTC).

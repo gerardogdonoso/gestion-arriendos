@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes, ymdEnChile } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
@@ -31,7 +31,8 @@ export async function GET(_req: Request, { params }: Params) {
     }
 
     const hoy = new Date();
-    const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+    const mesActual = hoy.getMonth() + 1;
+    const anioActual = hoy.getFullYear();
 
     // Prórroga activa del mes actual
     const prorrogaActiva =

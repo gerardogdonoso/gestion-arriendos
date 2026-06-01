@@ -3,7 +3,7 @@
 
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, ymdEnChile } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
@@ -26,7 +26,8 @@ type HabitacionVista = {
 
 async function getHabitaciones(): Promise<{ piso: number; habitaciones: HabitacionVista[] }[]> {
   const hoy = new Date();
-  const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+  const mesActual = hoy.getMonth() + 1;
+  const anioActual = hoy.getFullYear();
 
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
@@ -104,10 +105,10 @@ export default async function HabitacionGrid() {
       {/* Leyenda */}
       <div className="flex flex-wrap gap-4 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Al día
+          <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Pagado
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
+          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Pendiente
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido
