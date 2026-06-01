@@ -2,10 +2,11 @@
 // Fuente de verdad: docs/BRD.md §6 (Datos DA-001 a DA-016)
 
 // DA-010: estado semáforo de pago
-// pagado   = PagoMensual confirmado por admin
-// pendiente = antes del vencimiento, sin confirmar
-// vencido   = pasó el día de pago, sin confirmar
-export type EstadoPago = "pagado" | "pendiente" | "vencido";
+// pagado   = PagoMensual confirmado por admin                 🟢
+// al_dia   = sin confirmar, faltan >1 día para vencer         🟢
+// pendiente = sin confirmar, vence hoy o mañana (alerta)      🟡
+// vencido   = sin confirmar, ya pasó el día de pago           🔴
+export type EstadoPago = "pagado" | "al_dia" | "pendiente" | "vencido";
 
 // DA-011: tipo de prórroga
 export type TipoProrroga = "temporal" | "permanente";

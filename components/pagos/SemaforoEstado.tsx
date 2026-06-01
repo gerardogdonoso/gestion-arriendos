@@ -9,10 +9,11 @@ type Props = {
 };
 
 const CONFIG = {
-  pagado:   { color: "bg-green-500",  label: "Pagado",   text: "text-green-700"  },
-  pendiente:{ color: "bg-yellow-500", label: "Pendiente",text: "text-yellow-700" },
-  vencido:  { color: "bg-red-500",    label: "Vencido",  text: "text-red-700"    },
-  libre:    { color: "bg-gray-300",   label: "Libre",    text: "text-gray-500"   },
+  pagado:   { color: "bg-green-500",  label: "Pagado",     text: "text-green-700"  },
+  al_dia:   { color: "bg-green-500",  label: "Al día",     text: "text-green-700"  },
+  pendiente:{ color: "bg-yellow-500", label: "Por vencer", text: "text-yellow-700" },
+  vencido:  { color: "bg-red-500",    label: "Vencido",    text: "text-red-700"    },
+  libre:    { color: "bg-gray-300",   label: "Libre",      text: "text-gray-500"   },
 } as const;
 
 const SIZE = {

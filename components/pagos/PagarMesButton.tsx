@@ -13,6 +13,7 @@ type Props = {
   mesActual: number;
   anioActual: number;
   mesYaPagado: boolean;
+  esAlDia: boolean;
   totalAbonos: number;
   monto: number;
 };
@@ -22,6 +23,7 @@ export default function PagarMesButton({
   mesActual,
   anioActual,
   mesYaPagado,
+  esAlDia,
   totalAbonos,
   monto,
 }: Props) {
@@ -33,6 +35,14 @@ export default function PagarMesButton({
     return (
       <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
         ✓ Mes pagado
+      </div>
+    );
+  }
+
+  if (esAlDia) {
+    return (
+      <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
+        Al día
       </div>
     );
   }

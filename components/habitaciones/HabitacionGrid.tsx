@@ -105,10 +105,10 @@ export default async function HabitacionGrid() {
       {/* Leyenda */}
       <div className="flex flex-wrap gap-4 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Pagado
+          <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Al día
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Pendiente
+          <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido

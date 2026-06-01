@@ -48,10 +48,13 @@ export function calcularEstadoPago(
   if (pagoConfirmado) return "pagado";
 
   const h = ymdEnChile(hoy);
-  if (aEntero(h.anio, h.mes, h.dia) >= aEntero(anio, mes, fechaPagoVig)) {
-    return "vencido";
-  }
-  return "pendiente";
+  const hoyMs  = Date.UTC(h.anio, h.mes - 1, h.dia);
+  const pagoMs = Date.UTC(anio, mes - 1, fechaPagoVig);
+  const diasRestantes = Math.round((pagoMs - hoyMs) / (1000 * 60 * 60 * 24));
+
+  if (diasRestantes < 0)  return "vencido";   // ya venció sin pagar       🔴
+  if (diasRestantes <= 1) return "pendiente"; // vence hoy o mañana        🟡
+  return "al_dia";                            // faltan >1 día → sin urgencia 🟢
 }
 
 /**

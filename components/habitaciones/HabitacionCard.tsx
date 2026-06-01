@@ -24,6 +24,7 @@ type Props = {
 
 const BG_COLOR: Record<EstadoPago | "libre", string> = {
   pagado:    "bg-green-100 border-green-400 hover:bg-green-200",
+  al_dia:    "bg-green-100 border-green-400 hover:bg-green-200",
   pendiente: "bg-yellow-100 border-yellow-400 hover:bg-yellow-200",
   vencido:   "bg-red-100 border-red-400 hover:bg-red-200",
   libre:     "bg-gray-100 border-gray-300 hover:bg-gray-200",
@@ -31,6 +32,7 @@ const BG_COLOR: Record<EstadoPago | "libre", string> = {
 
 const BADGE_COLOR: Record<EstadoPago | "libre", string> = {
   pagado:    "bg-green-500",
+  al_dia:    "bg-green-500",
   pendiente: "bg-yellow-500",
   vencido:   "bg-red-500",
   libre:     "bg-gray-400",
