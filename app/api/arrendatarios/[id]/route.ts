@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes, tieneDeudaVencida } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
@@ -61,13 +61,20 @@ export async function GET(_req: Request, { params }: Params) {
       (p) => p.mes === mesActual && p.anio === anioActual
     );
     const mesActualPagado = !!pagoMesActual;
+    const deudaVencida = tieneDeudaVencida(
+      arrendatario.pagosMensuales,
+      arrendatario.fechaEntrada,
+      mesActual,
+      anioActual
+    );
 
     const estadoPagoMesActual = calcularEstadoPago(
       fechaPagoVigHoy,
       hoy,
       mesActual,
       anioActual,
-      mesActualPagado
+      mesActualPagado,
+      deudaVencida
     );
 
     const diasRestantes = calcularDiasRestantes(fechaPagoVigHoy, hoy);

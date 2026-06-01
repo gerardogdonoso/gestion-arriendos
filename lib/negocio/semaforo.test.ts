@@ -6,6 +6,7 @@ import {
   calcularDiasParaProximoPago,
   calcularDiasRestantes,
   calcularEstadoPago,
+  tieneDeudaVencida,
 } from "./semaforo";
 
 describe("calcularEstadoPago", () => {
@@ -75,6 +76,67 @@ describe("calcularDiasRestantes", () => {
   it("retorna 0 exactamente el día de pago (en TZ Chile)", () => {
     const hoy15h01ChileAM = new Date(Date.UTC(2026, 4, 15, 5, 0, 0));
     expect(calcularDiasRestantes(15, hoy15h01ChileAM)).toBe(0);
+  });
+});
+
+describe("tieneDeudaVencida", () => {
+  // Arrendatario entró el 2026-01-15: debe haber pagado ene, feb, mar, abr
+  // si hoy es 2026-05-10 (mesActual=5, anioActual=2026).
+  const entrada = new Date("2026-01-15T12:00:00Z");
+
+  it("retorna false cuando todos los meses anteriores están pagados", () => {
+    const pagos = [
+      { mes: 1, anio: 2026 },
+      { mes: 2, anio: 2026 },
+      { mes: 3, anio: 2026 },
+      { mes: 4, anio: 2026 },
+    ];
+    expect(tieneDeudaVencida(pagos, entrada, 5, 2026)).toBe(false);
+  });
+
+  it("retorna true cuando falta un mes intermedio", () => {
+    const pagos = [
+      { mes: 1, anio: 2026 },
+      // mes 2 sin pagar
+      { mes: 3, anio: 2026 },
+      { mes: 4, anio: 2026 },
+    ];
+    expect(tieneDeudaVencida(pagos, entrada, 5, 2026)).toBe(true);
+  });
+
+  it("retorna true cuando falta el mes más reciente anterior (mes 4)", () => {
+    const pagos = [
+      { mes: 1, anio: 2026 },
+      { mes: 2, anio: 2026 },
+      { mes: 3, anio: 2026 },
+      // mes 4 sin pagar
+    ];
+    expect(tieneDeudaVencida(pagos, entrada, 5, 2026)).toBe(true);
+  });
+
+  it("retorna false cuando el arrendatario lleva solo un mes (mes actual = mes entrada)", () => {
+    // Entró en mayo, hoy es mayo: no hay meses previos que revisar
+    const entradaMayo = new Date("2026-05-10T12:00:00Z");
+    expect(tieneDeudaVencida([], entradaMayo, 5, 2026)).toBe(false);
+  });
+
+  it("no revisa el mes actual (solo meses anteriores)", () => {
+    // Solo hay pago de mayo (mes actual), pero ene-abr pagados
+    const pagos = [
+      { mes: 1, anio: 2026 },
+      { mes: 2, anio: 2026 },
+      { mes: 3, anio: 2026 },
+      { mes: 4, anio: 2026 },
+      { mes: 5, anio: 2026 }, // mes actual — no cuenta en la revisión
+    ];
+    expect(tieneDeudaVencida(pagos, entrada, 5, 2026)).toBe(false);
+  });
+
+  it("detecta deuda al cruzar año nuevo", () => {
+    const entradaDic = new Date("2025-12-01T12:00:00Z");
+    // dic 2025 sin pagar, ene 2026 pagado, hoy feb 2026
+    const pagos = [{ mes: 1, anio: 2026 }];
+    expect(tieneDeudaVencida(pagos, entradaDic, 2, 2026)).toBe(true);
   });
 });
 

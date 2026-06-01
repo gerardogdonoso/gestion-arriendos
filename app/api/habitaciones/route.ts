@@ -3,7 +3,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes, tieneDeudaVencida } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 
 const TOTAL_HABITACIONES = 20;
@@ -17,10 +17,7 @@ export async function GET() {
     const arrendatarios = await prisma.arrendatario.findMany({
       where: { estado: "activo" },
       include: {
-        pagosMensuales: {
-          where: { mes: mesActual, anio: anioActual },
-          take: 1,
-        },
+        pagosMensuales: {},
         prorrogas: {
           where: {
             OR: [
@@ -59,14 +56,23 @@ export async function GET() {
         anioActual
       );
 
-      const pagoConfirmado = arrendatario.pagosMensuales.length > 0;
+      const pagoConfirmado = arrendatario.pagosMensuales.some(
+        (p) => p.mes === mesActual && p.anio === anioActual
+      );
+      const deudaVencida = tieneDeudaVencida(
+        arrendatario.pagosMensuales,
+        arrendatario.fechaEntrada,
+        mesActual,
+        anioActual
+      );
 
       const estadoPago = calcularEstadoPago(
         fechaPagoVig,
         hoy,
         mesActual,
         anioActual,
-        pagoConfirmado
+        pagoConfirmado,
+        deudaVencida
       );
 
       const diasRestantes = calcularDiasRestantes(fechaPagoVig, hoy);

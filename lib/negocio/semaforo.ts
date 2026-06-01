@@ -29,22 +29,50 @@ function aEntero(anio: number, mes: number, dia: number): number {
 }
 
 /**
+ * Detecta si el arrendatario tiene meses anteriores sin pago confirmado.
+ * Se revisa desde el mes de entrada hasta el mes anterior al actual.
+ * Si falta algún PagoMensual → deuda vencida → semáforo rojo.
+ */
+export function tieneDeudaVencida(
+  pagosMensuales: Array<{ mes: number; anio: number }>,
+  fechaEntrada: Date,
+  mesActual: number,
+  anioActual: number
+): boolean {
+  const entrada = ymdEnChile(fechaEntrada);
+  let anio = entrada.anio;
+  let mes  = entrada.mes;
+
+  // Recorrer todos los meses desde la entrada hasta el mes anterior al actual
+  while (anio < anioActual || (anio === anioActual && mes < mesActual)) {
+    const pagado = pagosMensuales.some((p) => p.mes === mes && p.anio === anio);
+    if (!pagado) return true; // encontró mes sin pagar → deuda vencida
+    mes++;
+    if (mes > 12) { mes = 1; anio++; }
+  }
+  return false;
+}
+
+/**
  * Determina el estado semáforo de pago para un arrendatario en un mes dado.
- * DA-010: 🟢 pagado | 🟡 pendiente | 🔴 vencido
+ * DA-010: 🟢 pagado | 🟢 al_dia | 🟡 pendiente | 🔴 vencido
  *
- * @param fechaPagoVig  - Día del mes de la fecha de pago vigente
- * @param hoy          - Fecha actual para comparación
- * @param mes          - Mes evaluado
- * @param anio         - Año evaluado
+ * @param fechaPagoVig   - Día del mes de la fecha de pago vigente
+ * @param hoy            - Fecha actual para comparación
+ * @param mes            - Mes evaluado
+ * @param anio           - Año evaluado
  * @param pagoConfirmado - true si existe PagoMensual confirmado para ese mes
+ * @param deudaVencida   - true si hay meses anteriores sin pagar
  */
 export function calcularEstadoPago(
   fechaPagoVig: number,
   hoy: Date,
   mes: number,
   anio: number,
-  pagoConfirmado: boolean
+  pagoConfirmado: boolean,
+  deudaVencida: boolean = false
 ): EstadoPago {
+  if (deudaVencida) return "vencido";  // deuda de meses anteriores → rojo siempre
   if (pagoConfirmado) return "pagado";
 
   const h = ymdEnChile(hoy);
@@ -52,9 +80,9 @@ export function calcularEstadoPago(
   const pagoMs = Date.UTC(anio, mes - 1, fechaPagoVig);
   const diasRestantes = Math.round((pagoMs - hoyMs) / (1000 * 60 * 60 * 24));
 
-  if (diasRestantes < 0)  return "vencido";   // ya venció sin pagar       🔴
-  if (diasRestantes <= 1) return "pendiente"; // vence hoy o mañana        🟡
-  return "al_dia";                            // faltan >1 día → sin urgencia 🟢
+  if (diasRestantes < 0)  return "vencido";   // venció este mes sin pagar  🔴
+  if (diasRestantes <= 1) return "pendiente"; // vence hoy o mañana         🟡
+  return "al_dia";                            // faltan >1 día              🟢
 }
 
 /**

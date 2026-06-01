@@ -3,7 +3,7 @@
 
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida } from "@/lib/negocio/semaforo";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
@@ -32,10 +32,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
     include: {
-      pagosMensuales: {
-        where: { mes: mesActual, anio: anioActual },
-        take: 1,
-      },
+      pagosMensuales: {}, // todos los meses para detectar deuda histórica
       prorrogas: {
         where: {
           OR: [
@@ -73,7 +70,15 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
         anioActual
       );
 
-      const mesActualPagado = arrendatario.pagosMensuales.length > 0;
+      const mesActualPagado = arrendatario.pagosMensuales.some(
+        (p) => p.mes === mesActual && p.anio === anioActual
+      );
+      const deudaVencida = tieneDeudaVencida(
+        arrendatario.pagosMensuales,
+        arrendatario.fechaEntrada,
+        mesActual,
+        anioActual
+      );
 
       return {
         piso,
@@ -87,7 +92,8 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             hoy,
             mesActual,
             anioActual,
-            mesActualPagado
+            mesActualPagado,
+            deudaVencida
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado),
         },

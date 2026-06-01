@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
-import { calcularEstadoPago, calcularDiasRestantes } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasRestantes, tieneDeudaVencida } from "@/lib/negocio/semaforo";
 
 export default async function PagosPage() {
   const hoy = new Date();
@@ -15,18 +15,26 @@ export default async function PagosPage() {
   const arrendatarios = await prisma.arrendatario.findMany({
     where: { estado: "activo" },
     include: {
-      pagosMensuales: { where: { mes: mesActual, anio: anioActual } },
+      pagosMensuales: {},
       abonos: { orderBy: { fechaAbono: "desc" }, take: 1 },
     },
   });
 
   const listaConEstado = arrendatarios
     .map((arr) => {
-      const pagoConfirmado = arr.pagosMensuales.length > 0;
+      const pagoConfirmado = arr.pagosMensuales.some(
+        (p) => p.mes === mesActual && p.anio === anioActual
+      );
+      const deudaVencida = tieneDeudaVencida(
+        arr.pagosMensuales,
+        arr.fechaEntrada,
+        mesActual,
+        anioActual
+      );
       return {
         ...arr,
         estadoPago: calcularEstadoPago(
-          arr.fechaPagoVig, hoy, mesActual, anioActual, pagoConfirmado
+          arr.fechaPagoVig, hoy, mesActual, anioActual, pagoConfirmado, deudaVencida
         ),
         diasRestantes: calcularDiasRestantes(arr.fechaPagoVig, hoy),
         ultimoAbonoMs: arr.abonos[0]?.fechaAbono.getTime() ?? 0,
