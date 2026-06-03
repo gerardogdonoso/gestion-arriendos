@@ -29,6 +29,7 @@ type Props = {
     totalAnual: number;
     totalMesActual: number;
     pendienteMesActual: number;
+    esperadoMesActual: number;
     meses: Mes[];
   };
 };
@@ -57,9 +58,9 @@ export default function RecaudacionDashboard({ data }: Props) {
         </div>
         <div className="bg-gradient-to-br from-orange-50 to-orange-100 border border-orange-200 rounded-xl p-4">
           <p className="text-xs font-medium text-orange-700 uppercase tracking-wider mb-1">
-            Pendiente este mes
+            Total a recaudar este mes
           </p>
-          <p className="text-2xl font-bold text-orange-900">{fmtCLP(data.pendienteMesActual)}</p>
+          <p className="text-2xl font-bold text-orange-900">{fmtCLP(data.esperadoMesActual)}</p>
         </div>
       </div>
 

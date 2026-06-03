@@ -33,6 +33,7 @@ export type RecaudacionData = {
   totalAnual: number;
   totalMesActual: number;
   pendienteMesActual: number;
+  esperadoMesActual: number;
   meses: MesRecaudacion[];
 };
 
@@ -107,11 +108,15 @@ export async function calcularRecaudacion(anio: number): Promise<RecaudacionData
 
   const mesActualData = meses.find((m) => m.mes === mesActual);
 
+  const recaudadoMesActual = mesActualData?.recaudado ?? 0;
+  const pendienteMesActual = mesActualData?.pendiente ?? 0;
+
   return {
     anio,
     totalAnual,
-    totalMesActual: mesActualData?.recaudado ?? 0,
-    pendienteMesActual: mesActualData?.pendiente ?? 0,
+    totalMesActual: recaudadoMesActual,
+    pendienteMesActual,
+    esperadoMesActual: recaudadoMesActual + pendienteMesActual,
     meses,
   };
 }
