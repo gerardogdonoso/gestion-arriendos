@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
-import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
@@ -51,19 +50,9 @@ export default async function ArrendatarioDetallePage({
         (p.tipo === "temporal" && p.mes === mesActual && p.anio === anioActual)
     ) ?? null;
 
-  const fechaPagoVigHoy = obtenerFechaPagoVigente(
-    arrendatario.fechaPagoOrig,
-    prorrogaActiva
-      ? {
-          tipo: prorrogaActiva.tipo as "temporal" | "permanente",
-          nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
-          mes: prorrogaActiva.mes ?? undefined,
-          anio: prorrogaActiva.anio ?? undefined,
-        }
-      : null,
-    mesActual,
-    anioActual
-  );
+  // La prórroga temporal NO afecta el día de pago ni el semáforo (solo las alertas).
+  // Usamos fechaPagoVig (permanente) para display, semáforo y countdown.
+  const fechaPagoVigHoy = arrendatario.fechaPagoVig;
 
   const pagoMesActual = arrendatario.pagosMensuales.find(
     (p) => p.mes === mesActual && p.anio === anioActual
@@ -186,10 +175,8 @@ export default async function ArrendatarioDetallePage({
               <p className="text-gray-500">Día de pago</p>
               <p className="font-medium">
                 Día {fechaPagoVigHoy}
-                {prorrogaActiva && (
-                  <span className="text-xs text-blue-600 ml-1">
-                    ({prorrogaActiva.tipo === "temporal" ? "prórroga temp." : "modificado"})
-                  </span>
+                {prorrogaActiva?.tipo === "permanente" && (
+                  <span className="text-xs text-blue-600 ml-1">(modificado)</span>
                 )}
               </p>
             </div>
