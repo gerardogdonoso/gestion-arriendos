@@ -80,9 +80,9 @@ export function calcularEstadoPago(
   const pagoMs = Date.UTC(anio, mes - 1, fechaPagoVig);
   const diasRestantes = Math.round((pagoMs - hoyMs) / (1000 * 60 * 60 * 24));
 
-  if (diasRestantes < 0)  return "vencido";   // venció este mes sin pagar  🔴
-  if (diasRestantes <= 1) return "pendiente"; // vence hoy o mañana         🟡
-  return "al_dia";                            // faltan >1 día              🟢
+  if (diasRestantes <= 0) return "vencido";   // venció o vence hoy         🔴
+  if (diasRestantes <= 2) return "pendiente"; // vence mañana o pasado mañana 🟡
+  return "al_dia";                            // faltan >2 días             🟢
 }
 
 /**

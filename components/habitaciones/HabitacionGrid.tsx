@@ -4,7 +4,6 @@
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
-import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import type { EstadoPago } from "@/types";
 
 const PISOS = [
@@ -33,16 +32,6 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
     where: { estado: "activo" },
     include: {
       pagosMensuales: {}, // todos los meses para detectar deuda histórica
-      prorrogas: {
-        where: {
-          OR: [
-            { tipo: "permanente" },
-            { tipo: "temporal", mes: mesActual, anio: anioActual },
-          ],
-        },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
     },
   });
 
@@ -55,20 +44,9 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
 
       if (!arrendatario) return { piso, numero, estado: "libre" as const };
 
-      const prorrogaActiva = arrendatario.prorrogas[0] ?? null;
-      const fechaPagoVig = obtenerFechaPagoVigente(
-        arrendatario.fechaPagoVig,
-        prorrogaActiva
-          ? {
-              tipo: prorrogaActiva.tipo as "temporal" | "permanente",
-              nuevaFechaPago: prorrogaActiva.nuevaFechaPago,
-              mes: prorrogaActiva.mes ?? undefined,
-              anio: prorrogaActiva.anio ?? undefined,
-            }
-          : null,
-        mesActual,
-        anioActual
-      );
+      // La prórroga temporal NO afecta semáforo ni countdown (solo las alertas).
+      // fechaPagoVig ya refleja cualquier prórroga permanente.
+      const fechaPagoVig = arrendatario.fechaPagoVig;
 
       const mesActualPagado = arrendatario.pagosMensuales.some(
         (p) => p.mes === mesActual && p.anio === anioActual
