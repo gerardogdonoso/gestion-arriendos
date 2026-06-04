@@ -123,8 +123,8 @@ export default async function ProrrogasPage() {
                   dias === 0
                     ? "vence hoy"
                     : dias > 0
-                    ? `${dias}d restantes`
-                    : `${Math.abs(dias)}d vencido`;
+                    ? `faltan ${dias} día${dias === 1 ? "" : "s"}`
+                    : `vencida hace ${Math.abs(dias)} día${Math.abs(dias) === 1 ? "" : "s"}`;
                 return (
                   <li key={arr.id}>
                     <Link
@@ -148,18 +148,10 @@ export default async function ProrrogasPage() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-xs flex-wrap">
-                            <span
-                              className={`px-2 py-0.5 rounded-full font-medium ${
-                                esTemporal
-                                  ? "bg-blue-100 text-blue-700"
-                                  : "bg-purple-100 text-purple-700"
-                              }`}
-                            >
-                              {esTemporal ? "Temporal" : "Permanente"}
+                            <span className="text-gray-600">
+                              Paga el <span className="font-mono">{fechaStr}</span>
                             </span>
-                            <span className="text-gray-700 font-mono">
-                              {fechaStr}
-                            </span>
+                            <span>·</span>
                             <span
                               className={`font-medium ${
                                 vencida ? "text-red-600" : "text-green-700"
@@ -167,11 +159,6 @@ export default async function ProrrogasPage() {
                             >
                               {diasLabel}
                             </span>
-                            {esTemporal && p.mes && (
-                              <span className="text-gray-400">
-                                ({MESES[p.mes]} {p.anio})
-                              </span>
-                            )}
                             {p.deudaPenalizacion && p.deudaPenalizacion > 0 && (
                               <span className="text-orange-600 ml-auto">
                                 +${p.deudaPenalizacion.toLocaleString("es-CL")}
