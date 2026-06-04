@@ -15,6 +15,7 @@ type HabitacionVista = {
     nombre: string;
     estadoPago: EstadoPago;
     diasRestantes: number;
+    tieneProrroga: boolean;
   };
 };
 
@@ -87,9 +88,14 @@ export default function HabitacionCard({ habitacion }: Props) {
                 <span className={`text-xs font-medium ${vencido ? "text-red-600" : "text-gray-500"}`}>
                   {texto}
                 </span>
-                <span
-                  className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
-                />
+                <div className="flex items-center gap-0.5">
+                  {arrendatario.tieneProrroga && (
+                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 bg-yellow-400" title="Prórroga vigente" />
+                  )}
+                  <span
+                    className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
+                  />
+                </div>
               </div>
             );
           })()}

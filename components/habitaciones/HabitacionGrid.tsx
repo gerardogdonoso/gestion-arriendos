@@ -20,6 +20,7 @@ type HabitacionVista = {
     nombre: string;
     estadoPago: EstadoPago;
     diasRestantes: number;
+    tieneProrroga: boolean;
   };
 };
 
@@ -32,6 +33,15 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
     where: { estado: "activo" },
     include: {
       pagosMensuales: {}, // todos los meses para detectar deuda histórica
+      prorrogas: {
+        where: {
+          OR: [
+            { tipo: "permanente" },
+            { tipo: "temporal", mes: mesActual, anio: anioActual },
+          ],
+        },
+        take: 1,
+      },
     },
   });
 
@@ -78,6 +88,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             deudaVencida
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, ultimoDeuda),
+          tieneProrroga: arrendatario.prorrogas.length > 0,
         },
       };
     });
@@ -97,6 +108,9 @@ export default async function HabitacionGrid() {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-yellow-400 inline-block" /> Prórroga
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido
