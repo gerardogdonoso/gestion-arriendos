@@ -8,6 +8,7 @@ import {
   calcularDiasPenalizacion,
   obtenerFechaAncla,
 } from "@/lib/negocio/penalizacion";
+import { ymdEnChile, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
 
 /** Parse YYYY-MM-DD como mediodía local para evitar saltos de zona horaria. */
 function parseFechaLocal(iso: string): Date | null {
@@ -69,7 +70,10 @@ export async function POST(request: Request) {
 
     const arrendatario = await prisma.arrendatario.findUnique({
       where: { id: Number(arrendatarioId) },
-      include: { prorrogas: true },
+      include: {
+        prorrogas: true,
+        pagosMensuales: { select: { mes: true, anio: true } },
+      },
     });
     if (!arrendatario) {
       return NextResponse.json(
@@ -91,7 +95,18 @@ export async function POST(request: Request) {
           createdAt: p.createdAt,
         }))
       );
-      const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy);
+      // Si hay meses impagos anteriores, usar el último vencimiento impago como referencia.
+      const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
+      const ultimoImpago = ultimoMesConDeuda(
+        arrendatario.pagosMensuales,
+        arrendatario.fechaEntrada,
+        mesActual,
+        anioActual
+      );
+      const ultimoVencimientoImpago = ultimoImpago
+        ? new Date(ultimoImpago.anio, ultimoImpago.mes - 1, ancla.getDate(), 12, 0, 0, 0)
+        : null;
+      const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy, ultimoVencimientoImpago);
       deudaPenalizacion =
         dias > 0
           ? Math.round(calcularPenalizacion(arrendatario.monto, dias))

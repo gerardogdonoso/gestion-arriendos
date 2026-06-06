@@ -182,7 +182,12 @@ export function calcularDiasParaProximoPago(
   // Hay deuda de meses anteriores y el mes actual no está pagado:
   // mostrar días desde el vencimiento del último mes impago (valor negativo)
   if (!mesActualPagado && ultimoMesImpago) {
-    const pagoUtc = Date.UTC(ultimoMesImpago.anio, ultimoMesImpago.mes - 1, fechaPagoVig);
+    // Usar la fecha de vencimiento más reciente que ya pasó:
+    // si el día de pago ya venció este mes (ej: día 5 y hoy es 6), usar ese;
+    // si no (ej: día 25 y hoy es 6), usar el del mes impago más reciente.
+    const pagoCurUtc = Date.UTC(h.anio, h.mes - 1, fechaPagoVig);
+    const pagoOldUtc = Date.UTC(ultimoMesImpago.anio, ultimoMesImpago.mes - 1, fechaPagoVig);
+    const pagoUtc = pagoCurUtc <= hoyUtc ? pagoCurUtc : pagoOldUtc;
     return Math.round((pagoUtc - hoyUtc) / (1000 * 60 * 60 * 24));
   }
 

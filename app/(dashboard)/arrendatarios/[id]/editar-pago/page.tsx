@@ -14,6 +14,9 @@ export default async function EditarDatosPagoPage({
 
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
+    include: {
+      pagosMensuales: { select: { mes: true, anio: true } },
+    },
   });
 
   if (!arrendatario) notFound();
@@ -45,6 +48,8 @@ export default async function EditarDatosPagoPage({
               fechaEntrada: arrendatario.fechaEntrada.toISOString(),
               fechaPagoOrig: arrendatario.fechaPagoOrig,
             }}
+            fechaPagoVig={arrendatario.fechaPagoVig}
+            pagosMensuales={arrendatario.pagosMensuales}
           />
         </div>
       </div>

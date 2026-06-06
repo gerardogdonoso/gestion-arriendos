@@ -6,6 +6,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import ProrrogaForm from "@/components/prorrogas/ProrrogaForm";
 import { obtenerFechaAncla } from "@/lib/negocio/penalizacion";
+import { ultimoMesConDeuda } from "@/lib/negocio/semaforo";
 
 function toISODate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -19,7 +20,10 @@ export default async function ProrrogaPage({
   const { id } = await params;
   const arrendatario = await prisma.arrendatario.findUnique({
     where: { id: Number(id) },
-    include: { prorrogas: { orderBy: { createdAt: "desc" } } },
+    include: {
+      prorrogas: { orderBy: { createdAt: "desc" } },
+      pagosMensuales: { select: { mes: true, anio: true } },
+    },
   });
 
   if (!arrendatario) notFound();
@@ -30,6 +34,22 @@ export default async function ProrrogaPage({
     arrendatario.fechaPagoOrig,
     arrendatario.prorrogas
   );
+
+  const hoy = new Date();
+  const mesActual = hoy.getMonth() + 1;
+  const anioActual = hoy.getFullYear();
+  const ultimoImpago = ultimoMesConDeuda(
+    arrendatario.pagosMensuales,
+    arrendatario.fechaEntrada,
+    mesActual,
+    anioActual
+  );
+  const ultimoVencimientoImpago = ultimoImpago
+    ? new Date(ultimoImpago.anio, ultimoImpago.mes - 1, ancla.getDate(), 12, 0, 0, 0)
+    : null;
+  const ultimoVencimientoImpagaISO = ultimoVencimientoImpago
+    ? toISODate(ultimoVencimientoImpago)
+    : undefined;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -56,6 +76,7 @@ export default async function ProrrogaPage({
               monto: arrendatario.monto,
             }}
             fechaAnclaISO={toISODate(ancla)}
+            ultimoVencimientoImpagaISO={ultimoVencimientoImpagaISO}
           />
         </div>
       </div>

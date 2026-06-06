@@ -21,6 +21,8 @@ type Props = {
   };
   // Ancla del calendario (RN-004) — fecha ISO YYYY-MM-DD (mediodía local al parsear)
   fechaAnclaISO: string;
+  // Último vencimiento impago pasado (si existe) — para calcular multa correcta
+  ultimoVencimientoImpagaISO?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
 };
@@ -35,6 +37,7 @@ export default function ProrrogaForm({
   arrendatarioId,
   arrendatario,
   fechaAnclaISO,
+  ultimoVencimientoImpagaISO,
   onSuccess,
   onCancel,
 }: Props) {
@@ -55,6 +58,11 @@ export default function ProrrogaForm({
     [ancla, hoy]
   );
 
+  const ultimoVencimientoImpago = useMemo(
+    () => (ultimoVencimientoImpagaISO ? parseFechaLocal(ultimoVencimientoImpagaISO) : null),
+    [ultimoVencimientoImpagaISO]
+  );
+
   // Preview de penalización (solo permanente)
   const penalizacionCalculada = useMemo(() => {
     if (form.tipo !== "permanente") return null;
@@ -62,7 +70,7 @@ export default function ProrrogaForm({
     const fechaNueva = parseFechaLocal(form.nuevaFechaPago);
     if (!fechaNueva) return null;
 
-    const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy);
+    const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy, ultimoVencimientoImpago);
     const valor = dias > 0 ? Math.round(calcularPenalizacion(arrendatario.monto, dias)) : 0;
 
     return {

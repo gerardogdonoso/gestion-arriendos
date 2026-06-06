@@ -62,15 +62,25 @@ export function proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date {
 /**
  * Días de atraso: cuánto se corre HACIA ADELANTE la nueva fecha de pago
  * respecto a la próxima fecha esperada desde el ancla.
- * Si la nueva fecha es igual o anterior, devuelve 0 (sin multa).
+ * Si hay un vencimiento impago en el pasado (ultimoVencimientoImpago), se usa
+ * ese como referencia en vez del próximo ciclo futuro.
+ * Si la nueva fecha es igual o anterior a la referencia, devuelve 0 (sin multa).
  */
 export function calcularDiasPenalizacion(
   ancla: Date,
   nuevaFechaPago: Date,
-  hoy: Date
+  hoy: Date,
+  ultimoVencimientoImpago?: Date | null
 ): number {
-  const esperada = proximaFechaDePagoDesdeAncla(ancla, hoy);
-  const dias = Math.floor((nuevaFechaPago.getTime() - esperada.getTime()) / MS_DIA);
+  let referencia = proximaFechaDePagoDesdeAncla(ancla, hoy);
+
+  // Si hay un vencimiento impago pasado y la nueva fecha lo supera,
+  // usar ese como referencia en vez del próximo ciclo futuro.
+  if (ultimoVencimientoImpago && ultimoVencimientoImpago < nuevaFechaPago) {
+    referencia = ultimoVencimientoImpago;
+  }
+
+  const dias = Math.floor((nuevaFechaPago.getTime() - referencia.getTime()) / MS_DIA);
   return Math.max(0, dias);
 }
 

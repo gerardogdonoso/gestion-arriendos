@@ -16,12 +16,21 @@ type Props = {
     fechaEntrada: string; // ISO
     fechaPagoOrig: number;
   };
+  fechaPagoVig: number;
+  pagosMensuales: Array<{ mes: number; anio: number }>;
 };
 
-export default function EditarDatosPagoForm({ arrendatario }: Props) {
+export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosMensuales }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    dias: number;
+    monto: number;
+    fechaImpago: string;
+    fechaNueva: string;
+    payload: { monto: number; fechaEntrada: string; fechaPagoOrig: number };
+  } | null>(null);
 
   const fechaEntradaInicial = arrendatario.fechaEntrada.split("T")[0];
 
@@ -44,43 +53,20 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
     setError(null);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function ejecutarGuardado(payload: { monto: number; fechaEntrada: string; fechaPagoOrig: number }) {
     setLoading(true);
     setError(null);
-
-    const montoNum = parseMonto(form.monto);
-    if (!montoNum || montoNum <= 0) {
-      setError("El monto debe ser mayor a 0.");
-      setLoading(false);
-      return;
-    }
-
-    const diaPago = Number(form.fechaPagoOrig);
-    if (!diaPago || diaPago < 1 || diaPago > 31) {
-      setError("El día de pago debe estar entre 1 y 31.");
-      setLoading(false);
-      return;
-    }
-
     try {
       const res = await fetch(`/api/arrendatarios/${arrendatario.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          monto: montoNum,
-          fechaEntrada: form.fechaEntrada,
-          fechaPagoOrig: diaPago,
-        }),
+        body: JSON.stringify(payload),
       });
-
       const data = await res.json();
-
       if (!res.ok) {
         setError(data.error ?? "Error al actualizar datos de pago");
         return;
       }
-
       router.push(`/arrendatarios/${arrendatario.id}`);
       router.refresh();
     } catch {
@@ -90,11 +76,110 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
     }
   }
 
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const montoNum = parseMonto(form.monto);
+    if (!montoNum || montoNum <= 0) {
+      setError("El monto debe ser mayor a 0.");
+      return;
+    }
+
+    const diaPago = Number(form.fechaPagoOrig);
+    if (!diaPago || diaPago < 1 || diaPago > 31) {
+      setError("El día de pago debe estar entre 1 y 31.");
+      return;
+    }
+
+    const payload = { monto: montoNum, fechaEntrada: form.fechaEntrada, fechaPagoOrig: diaPago };
+
+    // Si el día de pago cambia, verificar si hay meses impagos pasados y mostrar alerta.
+    if (diaPago !== fechaPagoVig) {
+      const hoy = new Date();
+      const mesActual = hoy.getMonth() + 1;
+      const anioActual = hoy.getFullYear();
+
+      // Buscar el último mes impago anterior al actual
+      const entrada = new Date(arrendatario.fechaEntrada);
+      let anio = entrada.getFullYear();
+      let mes = entrada.getMonth() + 1;
+      let ultimoImpago: { mes: number; anio: number } | null = null;
+
+      while (anio < anioActual || (anio === anioActual && mes < mesActual)) {
+        const pagado = pagosMensuales.some((p) => p.mes === mes && p.anio === anio);
+        if (!pagado) ultimoImpago = { mes, anio };
+        mes++;
+        if (mes > 12) { mes = 1; anio++; }
+      }
+
+      if (ultimoImpago) {
+        const fechaImpago = new Date(ultimoImpago.anio, ultimoImpago.mes - 1, arrendatario.fechaPagoOrig, 12, 0, 0, 0);
+        const fechaNueva = new Date(anioActual, mesActual - 1, diaPago, 12, 0, 0, 0);
+        const dias = Math.round((fechaNueva.getTime() - fechaImpago.getTime()) / 86_400_000);
+
+        if (dias > 0) {
+          setPendingConfirm({
+            dias,
+            monto: Math.round((montoNum / 30) * dias),
+            fechaImpago: fechaImpago.toLocaleDateString("es-CL"),
+            fechaNueva: fechaNueva.toLocaleDateString("es-CL"),
+            payload,
+          });
+          return;
+        }
+      }
+    }
+
+    await ejecutarGuardado(payload);
+  }
+
   const inputClass =
     "w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent";
   const labelClass = "block text-sm font-medium text-gray-700 mb-1";
 
   return (
+    <>
+    {/* Modal de confirmación de impacto al cambiar día de pago */}
+    {pendingConfirm && (
+      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
+        <div className="bg-white rounded-xl shadow-xl p-5 max-w-sm w-full space-y-4">
+          <h2 className="font-semibold text-gray-900">Confirmar cambio de día de pago</h2>
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+            <p>Hay un vencimiento impago el <strong>{pendingConfirm.fechaImpago}</strong>.</p>
+            <p>Con el nuevo día de pago, la próxima fecha sería <strong>{pendingConfirm.fechaNueva}</strong>.</p>
+            <p className="mt-2 font-medium">
+              Diferencia: <strong>{pendingConfirm.dias} días</strong> equivalente a{" "}
+              <strong>${pendingConfirm.monto.toLocaleString("es-CL")}</strong>.
+            </p>
+          </div>
+          <p className="text-xs text-gray-500">
+            Este aviso es solo informativo. No se registra ninguna multa. Si quieres cobrar la multa, usa el flujo de Prórroga permanente.
+          </p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => setPendingConfirm(null)}
+              className="flex-1 border border-gray-300 text-gray-700 rounded-lg py-2.5 text-sm font-medium hover:bg-gray-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={async () => {
+                const p = pendingConfirm.payload;
+                setPendingConfirm(null);
+                await ejecutarGuardado(p);
+              }}
+              className="flex-1 bg-blue-600 text-white rounded-lg py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+            >
+              {loading ? "Guardando..." : "Confirmar"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* Monto mensual */}
       <div>
@@ -180,5 +265,6 @@ export default function EditarDatosPagoForm({ arrendatario }: Props) {
         </button>
       </div>
     </form>
+    </>
   );
 }
