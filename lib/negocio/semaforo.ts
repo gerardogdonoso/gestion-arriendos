@@ -13,7 +13,7 @@ const TZ = "America/Santiago";
 // Fecha (Y/M/D) interpretada en zona horaria de Chile. Necesario porque
 // Vercel corre en UTC: sin esto, "vencido" se dispara horas antes de
 // medianoche local en Chile (UTC-4/-3).
-function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
+export function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,
     year: "numeric",
@@ -26,6 +26,43 @@ function ymdEnChile(d: Date): { anio: number; mes: number; dia: number } {
 
 function aEntero(anio: number, mes: number, dia: number): number {
   return anio * 10000 + mes * 100 + dia;
+}
+
+/**
+ * Lista de meses sin PagoMensual desde fechaEntrada hasta mesActual inclusive, en orden FIFO.
+ * Usado para redistribución de abonos y cálculo de cupo dinámico.
+ */
+export function mesesImpagosLista(
+  pagosMensuales: Array<{ mes: number; anio: number }>,
+  fechaEntrada: Date,
+  mesActual: number,
+  anioActual: number
+): Array<{ mes: number; anio: number }> {
+  const entrada = ymdEnChile(fechaEntrada);
+  const resultado: Array<{ mes: number; anio: number }> = [];
+  let anio = entrada.anio;
+  let mes  = entrada.mes;
+
+  while (aEntero(anio, mes, 1) <= aEntero(anioActual, mesActual, 1)) {
+    const pagado = pagosMensuales.some((p) => p.mes === mes && p.anio === anio);
+    if (!pagado) resultado.push({ mes, anio });
+    mes++;
+    if (mes > 12) { mes = 1; anio++; }
+  }
+  return resultado;
+}
+
+/**
+ * Cantidad de meses sin PagoMensual desde fechaEntrada hasta mesActual inclusive.
+ * Determina el multiplicador del cupo de abonos: cupo = monto × max(1, resultado).
+ */
+export function contarMesesImpagos(
+  pagosMensuales: Array<{ mes: number; anio: number }>,
+  fechaEntrada: Date,
+  mesActual: number,
+  anioActual: number
+): number {
+  return mesesImpagosLista(pagosMensuales, fechaEntrada, mesActual, anioActual).length;
 }
 
 /**

@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { LIMITES } from "@/lib/validaciones/limites";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { ymdEnChile, contarMesesImpagos } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
   try {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
       where: { id: Number(arrendatarioId) },
       include: {
         abonos: { select: { monto: true, createdAt: true } },
-        pagosMensuales: { select: { confirmadoEn: true } },
+        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
       },
     });
     if (!arrendatario) {
@@ -45,15 +46,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Arrendatario dado de baja" }, { status: 409 });
     }
 
-    // Crédito del ciclo actual: abonos registrados desde la última confirmación de mes.
+    // Cupo dinámico: se expande según los meses sin PagoMensual confirmado.
+    const { mes: mesActual, anio: anioActual } = ymdEnChile(new Date());
+    const mesesImpagos = contarMesesImpagos(
+      arrendatario.pagosMensuales,
+      arrendatario.fechaEntrada,
+      mesActual,
+      anioActual
+    );
+    const cupoMaximo = arrendatario.monto * Math.max(1, mesesImpagos);
+
     const disponibles = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
       .reduce((s, a) => s + a.monto, 0);
 
-    if (disponibles + montoNum > arrendatario.monto) {
-      const espacio = arrendatario.monto - disponibles;
+    if (disponibles + montoNum > cupoMaximo) {
+      const espacio = cupoMaximo - disponibles;
       if (espacio <= 0) {
         return NextResponse.json(
-          { error: `Ya hay $${disponibles.toLocaleString("es-CL")} disponibles. No puedes agregar más hasta confirmar el mes.` },
+          { error: `Ya hay $${disponibles.toLocaleString("es-CL")} disponibles. No puedes agregar más hasta confirmar los meses pendientes.` },
           { status: 422 }
         );
       }

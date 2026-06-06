@@ -4,6 +4,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { LIMITES } from "@/lib/validaciones/limites";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { ymdEnChile, contarMesesImpagos } from "@/lib/negocio/semaforo";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -26,6 +28,37 @@ export async function PUT(request: Request, { params }: Params) {
       }
       if (montoNum > LIMITES.MONTO_MAX) {
         return NextResponse.json({ error: "El monto excede el máximo permitido" }, { status: 400 });
+      }
+
+      // Validar cupo dinámico al editar: excluir el monto actual del abono y recalcular.
+      const arrendatario = await prisma.arrendatario.findUnique({
+        where: { id: abonoActual.arrendatarioId },
+        include: {
+          abonos: { select: { id: true, monto: true, createdAt: true } },
+          pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
+        },
+      });
+      if (arrendatario) {
+        const { mes: mesActual, anio: anioActual } = ymdEnChile(new Date());
+        const mesesImpagos = contarMesesImpagos(
+          arrendatario.pagosMensuales,
+          arrendatario.fechaEntrada,
+          mesActual,
+          anioActual
+        );
+        const cupoMaximo = arrendatario.monto * Math.max(1, mesesImpagos);
+        const disponiblesSinActual = abonosDelCiclo(
+          arrendatario.abonos.filter((a) => a.id !== abonoId),
+          arrendatario.pagosMensuales
+        ).reduce((s, a) => s + a.monto, 0);
+
+        if (disponiblesSinActual + montoNum > cupoMaximo) {
+          const espacio = cupoMaximo - disponiblesSinActual;
+          return NextResponse.json(
+            { error: `El abono excede el cupo disponible. Máximo que puedes ingresar: $${Math.max(0, espacio).toLocaleString("es-CL")}` },
+            { status: 422 }
+          );
+        }
       }
     }
 

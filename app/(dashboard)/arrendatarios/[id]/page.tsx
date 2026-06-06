@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda, contarMesesImpagos } from "@/lib/negocio/semaforo";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
@@ -83,6 +83,15 @@ export default async function ArrendatarioDetallePage({
   // Crédito del ciclo actual: abonos desde la última confirmación de mes.
   const abonosCiclo = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales);
   const creditoCiclo = abonosCiclo.reduce((s, a) => s + a.monto, 0);
+
+  // Cupo total del ciclo: monto × meses impagos (mínimo 1 para no dividir por cero).
+  const mesesImpagosCount = contarMesesImpagos(
+    arrendatario.pagosMensuales,
+    arrendatario.fechaEntrada,
+    mesActual,
+    anioActual
+  );
+  const deudaCiclo = arrendatario.monto * Math.max(1, mesesImpagosCount);
 
   const deudaPendiente = arrendatario.prorrogas.find(
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
@@ -206,12 +215,12 @@ export default async function ArrendatarioDetallePage({
               <>
                 <p className="text-sm font-medium mb-1">
                   ${creditoCiclo.toLocaleString("es-CL")}
-                  <span className="text-gray-400 font-normal"> / ${arrendatario.monto.toLocaleString("es-CL")}</span>
+                  <span className="text-gray-400 font-normal"> / ${deudaCiclo.toLocaleString("es-CL")}</span>
                 </p>
                 <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${creditoCiclo >= arrendatario.monto ? "bg-green-500" : "bg-blue-400"}`}
-                    style={{ width: `${Math.min(100, Math.round((creditoCiclo / arrendatario.monto) * 100))}%` }}
+                    className={`h-full rounded-full ${creditoCiclo >= deudaCiclo ? "bg-green-500" : "bg-blue-400"}`}
+                    style={{ width: `${Math.min(100, Math.round((creditoCiclo / deudaCiclo) * 100))}%` }}
                   />
                 </div>
               </>

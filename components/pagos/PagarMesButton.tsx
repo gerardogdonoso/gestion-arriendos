@@ -48,7 +48,6 @@ export default function PagarMesButton({
   }
 
   const tieneCreditos = totalAbonos >= monto;
-  const label = tieneCreditos ? "Pagar con abonos" : "Confirmar pago";
 
   async function handleClick() {
     setLoading(true);
@@ -72,6 +71,14 @@ export default function PagarMesButton({
     }
   }
 
+  if (!tieneCreditos) {
+    return (
+      <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
+        Pagar con abonos
+      </div>
+    );
+  }
+
   return (
     <>
       <button
@@ -79,7 +86,7 @@ export default function PagarMesButton({
         disabled={loading}
         className="flex-1 bg-green-600 text-white text-sm font-medium py-2.5 rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
-        {loading ? "Confirmando..." : label}
+        {loading ? "Confirmando..." : "Pagar con abonos"}
       </button>
       {error && (
         <div className="absolute -mt-12 bg-red-50 border border-red-200 rounded px-2 py-1 text-xs text-red-700">

@@ -1,8 +1,10 @@
 // API: POST /api/pagos-mensuales — confirmar pago del mes
-// El admin decide cuándo marcar un mes como pagado (puede usar abonos o pago directo).
+// Paga todos los meses que los abonos del ciclo alcancen a cubrir (FIFO: más antiguo primero).
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { mesesImpagosLista } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
   try {
@@ -22,34 +24,74 @@ export async function POST(request: Request) {
 
     const arrendatario = await prisma.arrendatario.findUnique({
       where: { id: Number(arrendatarioId) },
+      include: {
+        abonos: { select: { monto: true, createdAt: true } },
+        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
+      },
     });
     if (!arrendatario) {
       return NextResponse.json({ error: "Arrendatario no encontrado" }, { status: 404 });
     }
 
-    // upsert: si ya existe no falla, solo actualiza confirmadoEn
-    const pago = await prisma.pagoMensual.upsert({
-      where: {
-        arrendatarioId_mes_anio: {
-          arrendatarioId: Number(arrendatarioId),
-          mes: mesNum,
-          anio: anioNum,
-        },
-      },
-      update: {
-        confirmadoEn: new Date(),
-        monto: arrendatario.monto,
-      },
-      create: {
-        arrendatarioId: Number(arrendatarioId),
-        mes: mesNum,
-        anio: anioNum,
-        monto: arrendatario.monto,
-        confirmadoEn: new Date(),
-      },
+    // Calcular total de abonos del ciclo actual.
+    const totalAbonos = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
+      .reduce((s, a) => s + a.monto, 0);
+
+    if (totalAbonos < arrendatario.monto) {
+      return NextResponse.json(
+        { error: "Abonos insuficientes para cubrir un mes completo" },
+        { status: 422 }
+      );
+    }
+
+    // Obtener meses impagos FIFO y filtrar solo los que el saldo cubre.
+    const meses = mesesImpagosLista(
+      arrendatario.pagosMensuales,
+      arrendatario.fechaEntrada,
+      mesNum,
+      anioNum
+    );
+
+    let saldo = totalAbonos;
+    const mesesAPagar = meses.filter(() => {
+      if (saldo >= arrendatario.monto) {
+        saldo -= arrendatario.monto;
+        return true;
+      }
+      return false;
     });
 
-    return NextResponse.json({ data: { id: pago.id } }, { status: 201 });
+    if (mesesAPagar.length === 0) {
+      return NextResponse.json(
+        { error: "No hay meses pendientes de pago" },
+        { status: 409 }
+      );
+    }
+
+    const ahora = new Date();
+    const pagos = await prisma.$transaction(
+      mesesAPagar.map(({ mes: m, anio: a }) =>
+        prisma.pagoMensual.upsert({
+          where: {
+            arrendatarioId_mes_anio: {
+              arrendatarioId: Number(arrendatarioId),
+              mes: m,
+              anio: a,
+            },
+          },
+          update: { confirmadoEn: ahora, monto: arrendatario.monto },
+          create: {
+            arrendatarioId: Number(arrendatarioId),
+            mes: m,
+            anio: a,
+            monto: arrendatario.monto,
+            confirmadoEn: ahora,
+          },
+        })
+      )
+    );
+
+    return NextResponse.json({ data: { ids: pagos.map((p) => p.id), mesesPagados: mesesAPagar } }, { status: 201 });
   } catch (error) {
     console.error("[POST /api/pagos-mensuales]", error);
     return NextResponse.json({ error: "Error al confirmar pago" }, { status: 500 });
