@@ -37,6 +37,33 @@ export async function POST(request: Request) {
     const totalAbonos = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
       .reduce((s, a) => s + a.monto, 0);
 
+    // Sin abonos: confirmar el mes solicitado directamente (flujo original).
+    if (totalAbonos === 0) {
+      const ahora = new Date();
+      const pago = await prisma.pagoMensual.upsert({
+        where: {
+          arrendatarioId_mes_anio: {
+            arrendatarioId: Number(arrendatarioId),
+            mes: mesNum,
+            anio: anioNum,
+          },
+        },
+        update: { confirmadoEn: ahora, monto: arrendatario.monto },
+        create: {
+          arrendatarioId: Number(arrendatarioId),
+          mes: mesNum,
+          anio: anioNum,
+          monto: arrendatario.monto,
+          confirmadoEn: ahora,
+        },
+      });
+      return NextResponse.json(
+        { data: { ids: [pago.id], mesesPagados: [{ mes: mesNum, anio: anioNum }] } },
+        { status: 201 }
+      );
+    }
+
+    // Con abonos insuficientes: bloquear.
     if (totalAbonos < arrendatario.monto) {
       return NextResponse.json(
         { error: "Abonos insuficientes para cubrir un mes completo" },
@@ -44,7 +71,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Obtener meses impagos FIFO y filtrar solo los que el saldo cubre.
+    // Con abonos suficientes: FIFO — pagar todos los meses que alcance.
     const meses = mesesImpagosLista(
       arrendatario.pagosMensuales,
       arrendatario.fechaEntrada,
