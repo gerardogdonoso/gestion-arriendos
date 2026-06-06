@@ -47,6 +47,7 @@ export default function PagarMesButton({
     );
   }
 
+  const hayAbonos = totalAbonos > 0;
   const tieneCreditos = totalAbonos >= monto;
 
   async function handleClick() {
@@ -71,10 +72,12 @@ export default function PagarMesButton({
     }
   }
 
-  if (!tieneCreditos) {
+  // Bloquear solo si hay abonos registrados pero no alcanzan para un mes completo.
+  // Si no hay abonos en absoluto → flujo directo "Confirmar pago" como antes.
+  if (hayAbonos && !tieneCreditos) {
     return (
       <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
-        Pagar con abonos
+        Abonos insuficientes
       </div>
     );
   }
@@ -86,7 +89,7 @@ export default function PagarMesButton({
         disabled={loading}
         className="flex-1 bg-green-600 text-white text-sm font-medium py-2.5 rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
-        {loading ? "Confirmando..." : "Pagar con abonos"}
+        {loading ? "Confirmando..." : hayAbonos ? "Pagar con abonos" : "Confirmar pago"}
       </button>
       {error && (
         <div className="absolute -mt-12 bg-red-50 border border-red-200 rounded px-2 py-1 text-xs text-red-700">
