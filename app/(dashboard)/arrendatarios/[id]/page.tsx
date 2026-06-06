@@ -311,7 +311,7 @@ export default async function ArrendatarioDetallePage({
             mesActual={mesActual}
             anioActual={anioActual}
             mesYaPagado={mesActualPagado}
-            esAlDia={estadoMes === "al_dia"}
+            esAlDia={estadoMes === "al_dia" || estadoMes === "pendiente"}
             totalAbonos={creditoCiclo}
             monto={arrendatario.monto}
           />
