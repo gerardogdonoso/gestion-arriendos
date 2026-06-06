@@ -14,7 +14,6 @@ type Props = {
   anioActual: number;
   mesYaPagado: boolean;
   esAlDia: boolean;
-  esPendiente?: boolean; // vence en 1-2 días → "Por vencer" en vez de "Al día"
   totalAbonos: number;
   monto: number;
 };
@@ -25,7 +24,6 @@ export default function PagarMesButton({
   anioActual,
   mesYaPagado,
   esAlDia,
-  esPendiente = false,
   totalAbonos,
   monto,
 }: Props) {
@@ -44,7 +42,7 @@ export default function PagarMesButton({
   if (esAlDia) {
     return (
       <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
-        {esPendiente ? "Por vencer" : "Al día"}
+        Al día
       </div>
     );
   }
@@ -91,7 +89,7 @@ export default function PagarMesButton({
         disabled={loading}
         className="flex-1 bg-green-600 text-white text-sm font-medium py-2.5 rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
-        {loading ? "Confirmando..." : hayAbonos ? "Pagar con abonos" : "Confirmar pago"}
+        {loading ? "Confirmando..." : hayAbonos ? "Pagar con créditos" : "Confirmar pago"}
       </button>
       {error && (
         <div className="absolute -mt-12 bg-red-50 border border-red-200 rounded px-2 py-1 text-xs text-red-700">
