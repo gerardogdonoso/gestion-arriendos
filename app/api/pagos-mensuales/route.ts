@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
-import { mesesImpagosLista } from "@/lib/negocio/semaforo";
+import { mesesImpagosLista, ymdEnChile } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
   try {
@@ -37,14 +37,25 @@ export async function POST(request: Request) {
     const totalAbonos = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
       .reduce((s, a) => s + a.monto, 0);
 
+    // Helper: filtrar lista de meses a solo aquellos cuya fecha de vencimiento
+    // (anio, mes, fechaPagoVig) ya pasó en TZ Chile. Evita pagar meses adelantados.
+    const hoy = new Date();
+    const { anio: hA, mes: hM, dia: hD } = ymdEnChile(hoy);
+    const hoyInt = hA * 10000 + hM * 100 + hD;
+    const soloVencidos = (lista: Array<{ mes: number; anio: number }>) =>
+      lista.filter(({ mes: m, anio: a }) => {
+        const vencInt = a * 10000 + m * 100 + arrendatario.fechaPagoVig;
+        return vencInt <= hoyInt;
+      });
+
     // Sin abonos: FIFO — confirmar el mes más antiguo impago primero.
     if (totalAbonos === 0) {
-      const meses = mesesImpagosLista(
+      const meses = soloVencidos(mesesImpagosLista(
         arrendatario.pagosMensuales,
         arrendatario.fechaEntrada,
         mesNum,
         anioNum
-      );
+      ));
       if (meses.length === 0) {
         return NextResponse.json(
           { error: "No hay meses pendientes de pago" },
@@ -84,13 +95,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // Con abonos suficientes: FIFO — pagar todos los meses que alcance.
-    const meses = mesesImpagosLista(
+    // Con abonos suficientes: FIFO — pagar todos los meses vencidos que alcance.
+    const meses = soloVencidos(mesesImpagosLista(
       arrendatario.pagosMensuales,
       arrendatario.fechaEntrada,
       mesNum,
       anioNum
-    );
+    ));
 
     let saldo = totalAbonos;
     const mesesAPagar = meses.filter(() => {
