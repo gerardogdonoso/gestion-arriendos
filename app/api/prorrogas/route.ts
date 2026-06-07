@@ -135,6 +135,29 @@ export async function POST(request: Request) {
           where: { id: Number(arrendatarioId) },
           data: { fechaPagoVig: fechaNueva.getDate() },
         });
+
+        // Si había un mes impago anterior, marcarlo como pagado automáticamente.
+        // La multa (deudaPenalizacion) es el costo contable del cambio de fecha;
+        // el mes impago queda saldado a través de la prórroga.
+        if (ultimoImpago) {
+          await tx.pagoMensual.upsert({
+            where: {
+              arrendatarioId_mes_anio: {
+                arrendatarioId: Number(arrendatarioId),
+                mes: ultimoImpago.mes,
+                anio: ultimoImpago.anio,
+              },
+            },
+            update: { confirmadoEn: new Date(), monto: arrendatario.monto },
+            create: {
+              arrendatarioId: Number(arrendatarioId),
+              mes: ultimoImpago.mes,
+              anio: ultimoImpago.anio,
+              monto: arrendatario.monto,
+              confirmadoEn: new Date(),
+            },
+          });
+        }
       }
 
       return prorroga;
