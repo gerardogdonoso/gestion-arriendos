@@ -37,28 +37,41 @@ export async function POST(request: Request) {
     const totalAbonos = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
       .reduce((s, a) => s + a.monto, 0);
 
-    // Sin abonos: confirmar el mes solicitado directamente (flujo original).
+    // Sin abonos: FIFO — confirmar el mes más antiguo impago primero.
     if (totalAbonos === 0) {
+      const meses = mesesImpagosLista(
+        arrendatario.pagosMensuales,
+        arrendatario.fechaEntrada,
+        mesNum,
+        anioNum
+      );
+      if (meses.length === 0) {
+        return NextResponse.json(
+          { error: "No hay meses pendientes de pago" },
+          { status: 409 }
+        );
+      }
+      const { mes: m, anio: a } = meses[0]; // más antiguo primero
       const ahora = new Date();
       const pago = await prisma.pagoMensual.upsert({
         where: {
           arrendatarioId_mes_anio: {
             arrendatarioId: Number(arrendatarioId),
-            mes: mesNum,
-            anio: anioNum,
+            mes: m,
+            anio: a,
           },
         },
         update: { confirmadoEn: ahora, monto: arrendatario.monto },
         create: {
           arrendatarioId: Number(arrendatarioId),
-          mes: mesNum,
-          anio: anioNum,
+          mes: m,
+          anio: a,
           monto: arrendatario.monto,
           confirmadoEn: ahora,
         },
       });
       return NextResponse.json(
-        { data: { ids: [pago.id], mesesPagados: [{ mes: mesNum, anio: anioNum }] } },
+        { data: { ids: [pago.id], mesesPagados: [{ mes: m, anio: a }] } },
         { status: 201 }
       );
     }
