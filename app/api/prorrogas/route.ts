@@ -83,6 +83,7 @@ export async function POST(request: Request) {
     }
 
     let deudaPenalizacion: number | null = null;
+    let ultimoImpago: { mes: number; anio: number } | null = null;
 
     if (tipo === "permanente") {
       const ancla = obtenerFechaAncla(
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
       );
       // Si hay meses impagos anteriores, usar el último vencimiento impago como referencia.
       const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
-      const ultimoImpago = ultimoMesConDeuda(
+      ultimoImpago = ultimoMesConDeuda(
         arrendatario.pagosMensuales,
         arrendatario.fechaEntrada,
         mesActual,
