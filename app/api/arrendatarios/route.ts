@@ -150,7 +150,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validacion.error }, { status: 409 });
     }
 
-    const fechaEntradaDate = new Date(fechaEntrada);
+    const fechaEntradaDate = new Date(fechaEntrada + "T12:00:00.000Z");
 
     // Transacción atómica: crear Arrendatario + opcional Pago inicial
     const nuevo = await prisma.$transaction(async (tx) => {

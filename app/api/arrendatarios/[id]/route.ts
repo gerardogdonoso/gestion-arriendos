@@ -252,7 +252,7 @@ export async function PUT(request: Request, { params }: Params) {
         ...(piso && { piso: Number(piso) }),
         ...(habitacion && { habitacion: Number(habitacion) }),
         ...(monto && { monto: Number(monto) }),
-        ...(fechaEntrada && { fechaEntrada: new Date(fechaEntrada) }),
+        ...(fechaEntrada && { fechaEntrada: new Date(fechaEntrada + "T12:00:00.000Z") }),
         // Si cambia día de pago, actualizar también el vigente
         // (la fecha "vigente" se reajusta automáticamente; las prórrogas
         // activas siguen aplicando por la lógica de obtenerFechaPagoVigente)
