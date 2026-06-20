@@ -58,7 +58,11 @@ export default function DashboardPage() {
             <span className="text-xl">💰</span>
             <span>Recaudación</span>
           </Link>
-<Link href="/prorrogas" className="flex flex-col items-center gap-1 hover:text-blue-600">
+<Link href="/boletas" className="flex flex-col items-center gap-1 hover:text-blue-600">
+            <span className="text-xl">📋</span>
+            <span>Boletas</span>
+          </Link>
+          <Link href="/prorrogas" className="flex flex-col items-center gap-1 hover:text-blue-600">
             <span className="text-xl">📅</span>
             <span>Prórrogas</span>
           </Link>
