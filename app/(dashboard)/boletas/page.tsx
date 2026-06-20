@@ -11,8 +11,6 @@ export default async function BoletasPage() {
       nombre: true,
       identificacion: true,
       direccion: true,
-      piso: true,
-      habitacion: true,
       monto: true,
     },
     orderBy: { nombre: "asc" },
@@ -40,7 +38,6 @@ export default async function BoletasPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                    <th className="px-3 py-2.5">Domicilio Destinatario</th>
                     <th className="px-3 py-2.5">RUT</th>
                     <th className="px-3 py-2.5">Nombres</th>
                     <th className="px-3 py-2.5">Domicilio</th>
@@ -50,9 +47,6 @@ export default async function BoletasPage() {
                 <tbody className="divide-y divide-gray-100">
                   {arrendatarios.map((a) => (
                     <tr key={a.id} className="hover:bg-gray-50">
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        Piso {a.piso} · Hab. {a.habitacion}
-                      </td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-mono text-xs">
                         {a.identificacion ?? "—"}
                       </td>
@@ -75,7 +69,7 @@ export default async function BoletasPage() {
                 </tbody>
                 <tfoot>
                   <tr className="bg-gray-50 border-t border-gray-200 font-semibold">
-                    <td colSpan={4} className="px-3 py-2.5 text-right text-xs text-gray-600 uppercase">
+                    <td colSpan={3} className="px-3 py-2.5 text-right text-xs text-gray-600 uppercase">
                       Total ({arrendatarios.length} arrendatario{arrendatarios.length !== 1 ? "s" : ""})
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
