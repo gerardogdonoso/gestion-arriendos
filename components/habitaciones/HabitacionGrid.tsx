@@ -36,7 +36,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
       prorrogas: {
         where: {
           OR: [
-            { tipo: "permanente" },
+            { tipo: "permanente", penalizacionPagada: false },
             { tipo: "temporal", mes: mesActual, anio: anioActual },
           ],
         },
