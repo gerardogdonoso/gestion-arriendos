@@ -40,7 +40,6 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             { tipo: "temporal", mes: mesActual, anio: anioActual },
           ],
         },
-        take: 1,
       },
     },
   });
@@ -88,7 +87,11 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             deudaVencida
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, ultimoDeuda),
-          tieneProrroga: arrendatario.prorrogas.length > 0,
+          // Una prórroga permanente pendiente siempre cuenta; una temporal del mes
+          // actual solo si ese mes aún no está pagado (si ya pagó, es irrelevante).
+          tieneProrroga: arrendatario.prorrogas.some(
+            (p) => p.tipo === "permanente" || !mesActualPagado
+          ),
         },
       };
     });

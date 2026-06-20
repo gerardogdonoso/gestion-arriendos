@@ -59,22 +59,31 @@ export default async function ProrrogasPage() {
         },
         orderBy: { createdAt: "desc" },
       },
+      pagosMensuales: { select: { mes: true, anio: true } },
     },
   });
 
-  // Para cada prórroga calcular fecha límite y días restantes (en TZ Chile)
-  const items = arrendatarios.map((arr) => {
-    const p = arr.prorrogas[0];
-    const fechaProrroga = ymdChile(new Date(p.nuevaFechaPago));
-    // Permanente: la fecha relevante es el día-N del mes actual.
-    // Temporal: la fecha está ligada a su (mes, anio).
-    const deadline =
-      p.tipo === "permanente"
-        ? { anio: anioActual, mes: mesActual, dia: fechaProrroga.dia }
-        : fechaProrroga;
-    const dias = diasEntre(h, deadline);
-    return { arr, prorroga: p, deadline, dias, vencida: dias < 0 };
-  });
+  // Para cada arrendatario, elegir la prórroga relevante y calcular fecha límite.
+  // Una temporal cuyo mes ya está pagado deja de ser vigente (se filtra).
+  const items = arrendatarios
+    .map((arr) => {
+      const p = arr.prorrogas.find(
+        (pr) =>
+          pr.tipo === "permanente" ||
+          !arr.pagosMensuales.some((pm) => pm.mes === pr.mes && pm.anio === pr.anio)
+      );
+      if (!p) return null;
+      const fechaProrroga = ymdChile(new Date(p.nuevaFechaPago));
+      // Permanente: la fecha relevante es el día-N del mes actual.
+      // Temporal: la fecha está ligada a su (mes, anio).
+      const deadline =
+        p.tipo === "permanente"
+          ? { anio: anioActual, mes: mesActual, dia: fechaProrroga.dia }
+          : fechaProrroga;
+      const dias = diasEntre(h, deadline);
+      return { arr, prorroga: p, deadline, dias, vencida: dias < 0 };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
 
   // Total deudas penalización pendientes
   const todasProrrogas = await prisma.prorroga.findMany({
