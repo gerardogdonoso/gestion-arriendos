@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
-import { mesesImpagosLista, ymdEnChile } from "@/lib/negocio/semaforo";
+import { mesesImpagosLista, tieneDeudaVencida, ymdEnChile } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
   try {
@@ -81,6 +81,9 @@ export async function POST(request: Request) {
           confirmadoEn: ahora,
         },
       });
+
+      await autoSaldarProrrogas(arrendatario, [{ mes: m, anio: a }], mesNum, anioNum);
+
       return NextResponse.json(
         { data: { ids: [pago.id], mesesPagados: [{ mes: m, anio: a }] } },
         { status: 201 }
@@ -142,9 +145,39 @@ export async function POST(request: Request) {
       )
     );
 
+    await autoSaldarProrrogas(arrendatario, mesesAPagar, mesNum, anioNum);
+
     return NextResponse.json({ data: { ids: pagos.map((p) => p.id), mesesPagados: mesesAPagar } }, { status: 201 });
   } catch (error) {
     console.error("[POST /api/pagos-mensuales]", error);
     return NextResponse.json({ error: "Error al confirmar pago" }, { status: 500 });
+  }
+}
+
+async function autoSaldarProrrogas(
+  arrendatario: { id: number; fechaEntrada: Date; pagosMensuales: Array<{ mes: number; anio: number }> },
+  mesesRecienPagados: Array<{ mes: number; anio: number }>,
+  mesActual: number,
+  anioActual: number
+) {
+  const pagosActualizados = [
+    ...arrendatario.pagosMensuales,
+    ...mesesRecienPagados,
+  ];
+  const sigueConDeuda = tieneDeudaVencida(
+    pagosActualizados,
+    arrendatario.fechaEntrada,
+    mesActual,
+    anioActual
+  );
+  if (!sigueConDeuda) {
+    await prisma.prorroga.updateMany({
+      where: {
+        arrendatarioId: arrendatario.id,
+        tipo: "permanente",
+        penalizacionPagada: false,
+      },
+      data: { penalizacionPagada: true },
+    });
   }
 }
