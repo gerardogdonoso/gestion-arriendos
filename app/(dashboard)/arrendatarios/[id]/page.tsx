@@ -93,6 +93,23 @@ export default async function ArrendatarioDetallePage({
   );
   const deudaCiclo = arrendatario.monto * Math.max(1, mesesImpagosCount);
 
+  // Auto-saldar prórrogas si ya no hay deuda vencida (corrige datos históricos)
+  if (!deudaVencida) {
+    await prisma.prorroga.updateMany({
+      where: {
+        arrendatarioId: arrendatario.id,
+        tipo: "permanente",
+        penalizacionPagada: false,
+      },
+      data: { penalizacionPagada: true },
+    });
+    arrendatario.prorrogas.forEach((p) => {
+      if (p.tipo === "permanente" && !p.penalizacionPagada) {
+        p.penalizacionPagada = true;
+      }
+    });
+  }
+
   const deudaPendiente = arrendatario.prorrogas.find(
     (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
   );
