@@ -26,7 +26,7 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
   const [error, setError] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     tipo: "diapago" | "fechaentrada";
-    dias: number;
+    dias?: number;
     monto: number;
     fechaImpago: string;
     fechaNueva: string;
@@ -100,15 +100,17 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
     const mesActual = hoy.getMonth() + 1;
     const anioActual = hoy.getFullYear();
 
-    // Buscar el último mes impago anterior al actual usando mediodía UTC para evitar
+    // entradaDesde: (anio, mes) de una fecha ISO usando mediodía UTC, para evitar
     // desplazamiento de TZ del browser (mismo criterio que ymdEnChile en el servidor).
     function entradaDesde(isoStr: string): { anio: number; mes: number } {
       const base = new Date(isoStr.split("T")[0] + "T12:00:00.000Z");
       return { anio: base.getUTCFullYear(), mes: base.getUTCMonth() + 1 };
     }
 
-    function ultimoImpagoDesde(isoFechaEntrada: string) {
-      const { anio: eAnio, mes: eMes } = entradaDesde(isoFechaEntrada);
+    // Si el día de pago cambia, verificar si hay meses impagos pasados y mostrar alerta.
+    if (diaPago !== fechaPagoVig) {
+      // Buscar el último mes impago anterior al actual.
+      const { anio: eAnio, mes: eMes } = entradaDesde(arrendatario.fechaEntrada);
       let anio = eAnio;
       let mes = eMes;
       let ultimoImpago: { mes: number; anio: number } | null = null;
@@ -118,12 +120,6 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
         mes++;
         if (mes > 12) { mes = 1; anio++; }
       }
-      return ultimoImpago;
-    }
-
-    // Si el día de pago cambia, verificar si hay meses impagos pasados y mostrar alerta.
-    if (diaPago !== fechaPagoVig) {
-      const ultimoImpago = ultimoImpagoDesde(arrendatario.fechaEntrada);
 
       if (ultimoImpago) {
         const fechaImpago = new Date(ultimoImpago.anio, ultimoImpago.mes - 1, arrendatario.fechaPagoOrig, 12, 0, 0, 0);
@@ -165,7 +161,6 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
           .toLocaleDateString("es-CL");
         setPendingConfirm({
           tipo: "fechaentrada",
-          dias: mesesNuevosImpagos * 30,
           monto: montoNum * mesesNuevosImpagos,
           fechaImpago: nuevaFechaLabel,
           fechaNueva: new Date(fechaEntradaInicial + "T12:00:00.000Z").toLocaleDateString("es-CL"),
@@ -189,10 +184,14 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
     {pendingConfirm && (
       <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
         <div className="bg-white rounded-xl shadow-xl p-5 max-w-sm w-full space-y-4">
-          {pendingConfirm.tipo === "fechaentrada" ? (
-            <>
-              <h2 className="font-semibold text-gray-900">Confirmar retroceso de fecha de entrada</h2>
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+          <h2 className="font-semibold text-gray-900">
+            {pendingConfirm.tipo === "fechaentrada"
+              ? "Confirmar retroceso de fecha de entrada"
+              : "Confirmar cambio de día de pago"}
+          </h2>
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+            {pendingConfirm.tipo === "fechaentrada" ? (
+              <>
                 <p>
                   Al mover la fecha de entrada a <strong>{pendingConfirm.fechaImpago}</strong> entrarán{" "}
                   <strong>{pendingConfirm.mesesNuevos} {pendingConfirm.mesesNuevos === 1 ? "mes" : "meses"}</strong> sin
@@ -202,27 +201,23 @@ export default function EditarDatosPagoForm({ arrendatario, fechaPagoVig, pagosM
                   Deuda adicional estimada:{" "}
                   <strong>${pendingConfirm.monto.toLocaleString("es-CL")}</strong>.
                 </p>
-              </div>
-              <p className="text-xs text-gray-500">
-                Esos meses quedarán como impagos hasta que se confirmen sus pagos. Úsalo solo para corregir errores de registro.
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="font-semibold text-gray-900">Confirmar cambio de día de pago</h2>
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+              </>
+            ) : (
+              <>
                 <p>Hay un vencimiento impago el <strong>{pendingConfirm.fechaImpago}</strong>.</p>
                 <p>Con el nuevo día de pago, la próxima fecha sería <strong>{pendingConfirm.fechaNueva}</strong>.</p>
                 <p className="mt-2 font-medium">
                   Diferencia: <strong>{pendingConfirm.dias} días</strong> equivalente a{" "}
                   <strong>${pendingConfirm.monto.toLocaleString("es-CL")}</strong>.
                 </p>
-              </div>
-              <p className="text-xs text-gray-500">
-                Este aviso es solo informativo. No se registra ninguna multa. Si quieres cobrar la multa, usa el flujo de Prórroga permanente.
-              </p>
-            </>
-          )}
+              </>
+            )}
+          </div>
+          <p className="text-xs text-gray-500">
+            {pendingConfirm.tipo === "fechaentrada"
+              ? "Esos meses quedarán como impagos hasta que se confirmen sus pagos. Úsalo solo para corregir errores de registro."
+              : "Este aviso es solo informativo. No se registra ninguna multa. Si quieres cobrar la multa, usa el flujo de Prórroga permanente."}
+          </p>
           <div className="flex gap-3">
             <button
               type="button"

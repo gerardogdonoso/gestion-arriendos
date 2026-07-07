@@ -103,16 +103,14 @@ export default async function ArrendatarioDetallePage({
       },
       data: { penalizacionPagada: true },
     });
-    arrendatario.prorrogas.forEach((p) => {
-      if (p.tipo === "permanente" && !p.penalizacionPagada) {
-        p.penalizacionPagada = true;
-      }
-    });
   }
 
-  const deudaPendiente = arrendatario.prorrogas.find(
-    (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
-  );
+  // Sin deuda vencida no hay penalización que mostrar (ya se saldó arriba).
+  const deudaPendiente = deudaVencida
+    ? arrendatario.prorrogas.find(
+        (p) => p.tipo === "permanente" && !p.penalizacionPagada && (p.deudaPenalizacion ?? 0) > 0
+      )
+    : undefined;
 
   let diasPenalizacion: number | null = null;
   if (deudaPendiente) {
