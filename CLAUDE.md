@@ -52,7 +52,7 @@ El archivo `docs/BRD.md` es la fuente única de verdad de este proyecto.
 |---|---|---|
 | 🟢 Verde | `"pagado"` | `montoAbonado >= montoEsperado` o aún no llegó el día de pago |
 | 🟡 Amarillo | `"parcial"` | hay abono parcial (`0 < montoAbonado < montoEsperado`) |
-| 🔴 Rojo | `"vencido"` | sin abono y ya pasó el día de pago (TZ Chile) |
+| 🔴 Rojo | `"vencido"` | sin abono y `hoyChile >= díaDePago` — el día de pago inclusive (TZ Chile) |
 
 **No existe** `"impago"` como string en el código. El verde cubre dos sub-casos.
 

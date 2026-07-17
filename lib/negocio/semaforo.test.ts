@@ -29,15 +29,17 @@ describe("calcularEstadoPago", () => {
     expect(calcularEstadoPago(30, hoy1Jun, 6, 2026, false)).toBe("al_dia");
   });
 
-  it("retorna 'pendiente' cuando falta 1 día o vence hoy (alerta)", () => {
+  it("retorna 'pendiente' cuando falta 1 o 2 días (alerta, aún no vence)", () => {
     // hoy = 15-may, día de pago = 16 → falta 1 día → amarillo
     expect(calcularEstadoPago(16, HOY, 5, 2026, false)).toBe("pendiente");
-    // día de pago = 15 → vence hoy (diasRestantes=0) → amarillo, aún puede pagar
-    expect(calcularEstadoPago(15, HOY, 5, 2026, false)).toBe("pendiente");
+    // día de pago = 17 → faltan 2 días → amarillo
+    expect(calcularEstadoPago(17, HOY, 5, 2026, false)).toBe("pendiente");
   });
 
-  it("retorna 'vencido' cuando ya pasó el día de pago", () => {
-    // hoy = 15-may, día de pago = 14 → venció ayer → rojo
+  it("retorna 'vencido' cuando vence hoy o ya pasó (BRD DA-010: hoy >= día de pago)", () => {
+    // hoy = 15-may, día de pago = 15 → vence hoy (diasRestantes=0) → rojo (hoy >= día)
+    expect(calcularEstadoPago(15, HOY, 5, 2026, false)).toBe("vencido");
+    // día de pago = 14 → venció ayer → rojo
     expect(calcularEstadoPago(14, HOY, 5, 2026, false)).toBe("vencido");
     // día de pago = 10 → 5 días después → rojo
     expect(calcularEstadoPago(10, HOY, 5, 2026, false)).toBe("vencido");
@@ -50,9 +52,9 @@ describe("calcularEstadoPago", () => {
     expect(calcularEstadoPago(15, hoy14ChilePM, 5, 2026, false)).toBe("pendiente");
 
     // hoy = 2026-05-15 05:00 UTC = 2026-05-15 01:00 Chile → ya es día 15
-    // Día de pago 15 → vence hoy (diasRestantes=0) → pendiente (amarillo, aún no rojo)
+    // Día de pago 15 → vence hoy (diasRestantes=0) → vencido (BRD DA-010: hoy >= día)
     const hoy15ChileAM = new Date(Date.UTC(2026, 4, 15, 5, 0, 0));
-    expect(calcularEstadoPago(15, hoy15ChileAM, 5, 2026, false)).toBe("pendiente");
+    expect(calcularEstadoPago(15, hoy15ChileAM, 5, 2026, false)).toBe("vencido");
     // Día de pago 14 → venció ayer → vencido
     expect(calcularEstadoPago(14, hoy15ChileAM, 5, 2026, false)).toBe("vencido");
   });
