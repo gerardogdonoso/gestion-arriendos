@@ -854,10 +854,11 @@ proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date
 // Proyecta el día-ancla al mes/año de "objetivo" (ajusta fin de mes: 31 → 28/30).
 anclaEnMesDe(ancla: Date, objetivo: Date): Date
 
-// Días corridos = max(0, fechaNueva - día-ancla proyectado al MISMO mes de fechaNueva).
-// Es el corrimiento del día de pago (CA-003: día 5 → día 15 = 10 días).
-// INDEPENDIENTE de "hoy" (cuándo se registra) y del estado de pago del mes (RN-006).
-calcularDiasPenalizacion(ancla: Date, nuevaFechaPago: Date): number
+// Días de deferimiento = max(0, fechaNueva - vencimiento del ciclo actual),
+// donde el vencimiento vigente = día-ancla proyectado al mes de HOY.
+// Cuanto más lejos la nueva fecha, MÁS días (CA-003: día 5 → día 15 = 10 días).
+// Independiente del estado de pago del mes (la deuda mensual es aparte, RN-006).
+calcularDiasPenalizacion(ancla: Date, nuevaFechaPago: Date, hoy: Date): number
 
 // Auxiliares: sumarUnMesAjustado(date), primerVencimientoDesde(fechaEntrada, dia)
 ```

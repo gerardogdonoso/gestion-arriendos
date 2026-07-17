@@ -8,7 +8,6 @@ import {
   calcularDiasPenalizacion,
   obtenerFechaAncla,
 } from "@/lib/negocio/penalizacion";
-import { ymdEnChile, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
 
 /** Parse YYYY-MM-DD como mediodía local para evitar saltos de zona horaria. */
 function parseFechaLocal(iso: string): Date | null {
@@ -72,7 +71,6 @@ export async function POST(request: Request) {
       where: { id: Number(arrendatarioId) },
       include: {
         prorrogas: true,
-        pagosMensuales: { select: { mes: true, anio: true } },
       },
     });
     if (!arrendatario) {
@@ -83,7 +81,6 @@ export async function POST(request: Request) {
     }
 
     let deudaPenalizacion: number | null = null;
-    let ultimoImpago: { mes: number; anio: number } | null = null;
 
     if (tipo === "permanente") {
       const ancla = obtenerFechaAncla(
@@ -96,23 +93,15 @@ export async function POST(request: Request) {
           createdAt: p.createdAt,
         }))
       );
-      // Penalización = días que se corre el día de pago (RN-004), independiente
-      // de si el mes está pagado o impago (la deuda mensual es un registro aparte, RN-006).
-      const dias = calcularDiasPenalizacion(ancla, fechaNueva);
+      // Penalización = días de deferimiento del día de pago desde el vencimiento
+      // vigente (día-ancla del mes de hoy) hasta la nueva fecha (RN-004). Independiente
+      // de si el mes está pagado o impago: la deuda mensual es un registro separado
+      // y NO se salda al registrar la prórroga (RN-006).
+      const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy);
       deudaPenalizacion =
         dias > 0
           ? Math.round(calcularPenalizacion(arrendatario.monto, dias))
           : 0;
-
-      // El último mes impago se calcula aparte: al registrar la prórroga se salda
-      // (ver más abajo). NO afecta el cálculo de la penalización.
-      const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
-      ultimoImpago = ultimoMesConDeuda(
-        arrendatario.pagosMensuales,
-        arrendatario.fechaEntrada,
-        mesActual,
-        anioActual
-      );
     }
 
     // Mes/año derivados de la fecha (sirven al cálculo de fechaPagoVig mensual)
@@ -137,29 +126,9 @@ export async function POST(request: Request) {
           where: { id: Number(arrendatarioId) },
           data: { fechaPagoVig: fechaNueva.getDate() },
         });
-
-        // Si había un mes impago anterior, marcarlo como pagado automáticamente.
-        // La multa (deudaPenalizacion) es el costo contable del cambio de fecha;
-        // el mes impago queda saldado a través de la prórroga.
-        if (ultimoImpago) {
-          await tx.pagoMensual.upsert({
-            where: {
-              arrendatarioId_mes_anio: {
-                arrendatarioId: Number(arrendatarioId),
-                mes: ultimoImpago.mes,
-                anio: ultimoImpago.anio,
-              },
-            },
-            update: { confirmadoEn: new Date(), monto: arrendatario.monto },
-            create: {
-              arrendatarioId: Number(arrendatarioId),
-              mes: ultimoImpago.mes,
-              anio: ultimoImpago.anio,
-              monto: arrendatario.monto,
-              confirmadoEn: new Date(),
-            },
-          });
-        }
+        // RN-006: la prórroga NO salda meses impagos. La deuda mensual y la
+        // penalización son registros independientes; el mes impago permanece
+        // vencido hasta que se registre su pago.
       }
 
       return prorroga;

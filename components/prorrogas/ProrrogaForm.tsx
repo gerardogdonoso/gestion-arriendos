@@ -62,7 +62,7 @@ export default function ProrrogaForm({
     const fechaNueva = parseFechaLocal(form.nuevaFechaPago);
     if (!fechaNueva) return null;
 
-    const dias = calcularDiasPenalizacion(ancla, fechaNueva);
+    const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy);
     const valor = dias > 0 ? Math.round(calcularPenalizacion(arrendatario.monto, dias)) : 0;
 
     return {
@@ -72,7 +72,7 @@ export default function ProrrogaForm({
       diaria: arrendatario.monto / 30,
       total: valor,
     };
-  }, [form.tipo, form.nuevaFechaPago, ancla, esperada, arrendatario.monto]);
+  }, [form.tipo, form.nuevaFechaPago, ancla, esperada, hoy, arrendatario.monto]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -151,8 +151,9 @@ export default function ProrrogaForm({
                 Permanente (nueva fecha estable)
               </div>
               <div className="text-xs text-gray-500 mt-0.5">
-                Cambia la fecha de pago de forma permanente. Cobra los días que se
-                corre el día de pago (ej: del 3 al 15 = 12 días).
+                Cambia la fecha de pago de forma permanente. Cobra los días de
+                deferimiento desde el vencimiento vigente hasta la nueva fecha
+                (cuanto más lejana, más días).
               </div>
             </div>
           </label>
@@ -198,7 +199,7 @@ export default function ProrrogaForm({
           >
             {penalizacionCalculada.dias > 0
               ? "Penalización calculada"
-              : "Sin corrimiento — la nueva fecha adelanta o iguala el día de pago actual"}
+              : "Sin cargo — la nueva fecha es igual o anterior al vencimiento vigente"}
           </p>
           <div
             className={`space-y-1 text-xs ${

@@ -130,53 +130,56 @@ describe("proximaFechaDePagoDesdeAncla", () => {
 
 describe("calcularDiasPenalizacion", () => {
   const ancla = new Date(2026, 0, 10); // 10-ene-2026 (día-ancla = 10)
+  const hoy = new Date(2026, 4, 1); // 1-may → vencimiento vigente = 10-may
 
-  it("0 días si la nueva fecha cae en el mismo día-ancla", () => {
-    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 10, 12, 0, 0))).toBe(0);
+  it("0 días si la nueva fecha iguala el vencimiento vigente", () => {
+    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 10, 12, 0, 0), hoy)).toBe(0);
   });
 
-  it("0 días si la nueva fecha adelanta el día de pago (día < ancla)", () => {
-    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 5, 12, 0, 0))).toBe(0);
+  it("0 días si la nueva fecha es anterior al vencimiento vigente (adelanta)", () => {
+    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 5, 12, 0, 0), hoy)).toBe(0);
   });
 
-  it("calcula días positivos cuando el día nuevo es posterior al ancla", () => {
-    // día-ancla 10 → nueva día 20 (mismo mes) = 10 días exactos.
-    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 20, 12, 0, 0))).toBe(10);
+  it("días positivos cuando la nueva fecha supera el vencimiento vigente", () => {
+    // vencimiento vigente = 10-may 12:00 → nueva 20-may 12:00 = 10 días.
+    expect(calcularDiasPenalizacion(ancla, new Date(2026, 4, 20, 12, 0, 0), hoy)).toBe(10);
   });
 });
 
-describe("calcularDiasPenalizacion — regla de corrimiento (RN-004, CA-003)", () => {
-  // "Se calculan los días que la fecha ha sido corrida" (día-ancla → día-nuevo),
-  // independiente de cuándo se registra y de si el mes está pagado o impago.
-  const anclaDia3 = new Date(2026, 0, 3, 12, 0, 0); // 3-ene-2026, día-ancla = 3
+describe("calcularDiasPenalizacion — deferimiento desde el vencimiento vigente (RN-004, CA-003)", () => {
+  // Días = nueva fecha − vencimiento del ciclo actual (día-ancla del mes de HOY).
+  // Cuanto más lejos la nueva fecha, más días. Independiente de pago/impago.
+  const anclaDia3 = new Date(2026, 0, 3, 12, 0, 0); // día-ancla = 3
+  const hoy17Jul = new Date(2026, 6, 17, 12, 0, 0); // 17-jul-2026 → venc. vigente = 3-jul
 
-  it("CA-003: día 5 → día 15 = 10 días corridos", () => {
+  it("caso Marcelo: día 3, hoy 17-jul → 17-jul = 14 días = $70.000", () => {
+    const dias = calcularDiasPenalizacion(anclaDia3, new Date(2026, 6, 17, 12, 0, 0), hoy17Jul);
+    expect(dias).toBe(14);
+    expect(calcularPenalizacion(150_000, dias)).toBe(70_000);
+  });
+
+  it("más lejos = más días: día 3, hoy 17-jul → 17-ago = 45 días = $225.000", () => {
+    const dias = calcularDiasPenalizacion(anclaDia3, new Date(2026, 7, 17, 12, 0, 0), hoy17Jul);
+    expect(dias).toBe(45);
+    expect(calcularPenalizacion(150_000, dias)).toBe(225_000);
+  });
+
+  it("17-ago cuesta MÁS que 17-jul (misma prórroga, fecha más lejana)", () => {
+    const diasJul = calcularDiasPenalizacion(anclaDia3, new Date(2026, 6, 17, 12, 0, 0), hoy17Jul);
+    const diasAgo = calcularDiasPenalizacion(anclaDia3, new Date(2026, 7, 17, 12, 0, 0), hoy17Jul);
+    expect(diasAgo).toBeGreaterThan(diasJul);
+  });
+
+  it("CA-003: día 5 → día 15 (mismo ciclo) = 10 días", () => {
     const anclaDia5 = new Date(2026, 0, 5, 12, 0, 0);
-    expect(calcularDiasPenalizacion(anclaDia5, new Date(2026, 5, 15, 12, 0, 0))).toBe(10);
+    const hoy10Jun = new Date(2026, 5, 10, 12, 0, 0); // venc. vigente = 5-jun
+    expect(calcularDiasPenalizacion(anclaDia5, new Date(2026, 5, 15, 12, 0, 0), hoy10Jun)).toBe(10);
   });
 
-  it("caso Marcelo: día 3 → día 15 = 12 días (= $60.000 con monto 150.000)", () => {
-    const dias = calcularDiasPenalizacion(anclaDia3, new Date(2026, 7, 15, 12, 0, 0)); // 15-ago
-    expect(dias).toBe(12);
-    expect(calcularPenalizacion(150_000, dias)).toBe(60_000);
-  });
-
-  it("timing-independiente: 12 días sea la nueva fecha en julio o en agosto", () => {
-    const diasJul = calcularDiasPenalizacion(anclaDia3, new Date(2026, 6, 15, 12, 0, 0)); // 15-jul
-    const diasAgo = calcularDiasPenalizacion(anclaDia3, new Date(2026, 7, 15, 12, 0, 0)); // 15-ago
-    expect(diasJul).toBe(12);
-    expect(diasAgo).toBe(12);
-  });
-
-  it("adelantar el día de pago (día 15 → día 5) no genera corrimiento → 0", () => {
+  it("adelantar a un día ≤ al vencimiento vigente → 0", () => {
     const anclaDia15 = new Date(2026, 0, 15, 12, 0, 0);
-    expect(calcularDiasPenalizacion(anclaDia15, new Date(2026, 7, 5, 12, 0, 0))).toBe(0);
-  });
-
-  it("ajuste fin de mes: ancla día 31 → nueva día 15 en febrero = 0 (adelanta)", () => {
-    // anclaEnMesDe(31, feb) = 28-feb → nueva 15-feb adelanta → 0
-    const anclaDia31 = new Date(2026, 0, 31, 12, 0, 0);
-    expect(calcularDiasPenalizacion(anclaDia31, new Date(2026, 1, 15, 12, 0, 0))).toBe(0);
+    const hoy1Jun = new Date(2026, 5, 1, 12, 0, 0); // venc. vigente = 15-jun
+    expect(calcularDiasPenalizacion(anclaDia15, new Date(2026, 5, 5, 12, 0, 0), hoy1Jun)).toBe(0);
   });
 });
 

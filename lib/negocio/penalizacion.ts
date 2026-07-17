@@ -72,21 +72,23 @@ export function anclaEnMesDe(ancla: Date, objetivo: Date): Date {
 }
 
 /**
- * Días corridos que se corre la fecha de pago en una prórroga PERMANENTE:
- * diferencia entre la nueva fecha y el día-ancla proyectado a SU MISMO mes.
- * Es el "corrimiento" del día de pago (RN-004; CA-003: día 5 → día 15 = 10 días).
+ * Días corridos que se defiere la fecha de pago en una prórroga PERMANENTE:
+ * diferencia entre la nueva fecha y el vencimiento del CICLO ACTUAL
+ * (el día-ancla proyectado al mes de HOY). Cuenta los días reales que la fecha
+ * se corre desde el vencimiento vigente (RN-004; CA-003: día 5 → día 15 = 10 días).
  *
- * INDEPENDIENTE de:
- *   - cuándo se registra la prórroga (no usa "hoy"), y
- *   - si el mes está pagado o impago (la deuda mensual es un registro aparte, RN-006).
- * Ej: ancla día 3 → nueva día 15 = 12 días, sea 15-jul o 15-ago.
- * Si la nueva fecha adelanta (día ≤ ancla), no hay corrimiento → 0 (sin multa).
+ * - Cuanto más lejos la nueva fecha, MÁS días (hoy 17-jul, ancla día 3:
+ *   17-jul → 14 días; 17-ago → 45 días).
+ * - Independiente de si el mes está pagado o impago (la deuda mensual es un
+ *   registro aparte, RN-006).
+ * - Si la nueva fecha es ≤ al vencimiento vigente (se adelanta), 0 (sin multa).
  */
 export function calcularDiasPenalizacion(
   ancla: Date,
-  nuevaFechaPago: Date
+  nuevaFechaPago: Date,
+  hoy: Date
 ): number {
-  const referencia = anclaEnMesDe(ancla, nuevaFechaPago);
+  const referencia = anclaEnMesDe(ancla, hoy);
   const dias = Math.floor((nuevaFechaPago.getTime() - referencia.getTime()) / MS_DIA);
   return Math.max(0, dias);
 }
