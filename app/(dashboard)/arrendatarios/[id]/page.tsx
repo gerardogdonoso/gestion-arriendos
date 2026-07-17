@@ -124,8 +124,7 @@ export default async function ArrendatarioDetallePage({
     );
     diasPenalizacion = calcularDiasPenalizacion(
       ancla,
-      deudaPendiente.nuevaFechaPago,
-      new Date(deudaPendiente.createdAt)
+      deudaPendiente.nuevaFechaPago
     );
   }
 

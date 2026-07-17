@@ -848,10 +848,16 @@ obtenerFechaAncla(
 ): Date
 
 // Avanza el ancla mes a mes (ajustando fin de mes) hasta superar "hoy".
+// (Solo para mostrar el "próximo pago esperado"; NO es la referencia de la multa.)
 proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date
 
-// Días de atraso = max(0, fechaNueva - próxima fecha esperada).
-calcularDiasPenalizacion(ancla: Date, nuevaFechaPago: Date, hoy: Date): number
+// Proyecta el día-ancla al mes/año de "objetivo" (ajusta fin de mes: 31 → 28/30).
+anclaEnMesDe(ancla: Date, objetivo: Date): Date
+
+// Días corridos = max(0, fechaNueva - día-ancla proyectado al MISMO mes de fechaNueva).
+// Es el corrimiento del día de pago (CA-003: día 5 → día 15 = 10 días).
+// INDEPENDIENTE de "hoy" (cuándo se registra) y del estado de pago del mes (RN-006).
+calcularDiasPenalizacion(ancla: Date, nuevaFechaPago: Date): number
 
 // Auxiliares: sumarUnMesAjustado(date), primerVencimientoDesde(fechaEntrada, dia)
 ```

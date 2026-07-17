@@ -21,8 +21,6 @@ type Props = {
   };
   // Ancla del calendario (RN-004) — fecha ISO YYYY-MM-DD (mediodía local al parsear)
   fechaAnclaISO: string;
-  // Último vencimiento impago pasado (si existe) — para calcular multa correcta
-  ultimoVencimientoImpagaISO?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
 };
@@ -37,7 +35,6 @@ export default function ProrrogaForm({
   arrendatarioId,
   arrendatario,
   fechaAnclaISO,
-  ultimoVencimientoImpagaISO,
   onSuccess,
   onCancel,
 }: Props) {
@@ -58,11 +55,6 @@ export default function ProrrogaForm({
     [ancla, hoy]
   );
 
-  const ultimoVencimientoImpago = useMemo(
-    () => (ultimoVencimientoImpagaISO ? parseFechaLocal(ultimoVencimientoImpagaISO) : null),
-    [ultimoVencimientoImpagaISO]
-  );
-
   // Preview de penalización (solo permanente)
   const penalizacionCalculada = useMemo(() => {
     if (form.tipo !== "permanente") return null;
@@ -70,7 +62,7 @@ export default function ProrrogaForm({
     const fechaNueva = parseFechaLocal(form.nuevaFechaPago);
     if (!fechaNueva) return null;
 
-    const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy, ultimoVencimientoImpago);
+    const dias = calcularDiasPenalizacion(ancla, fechaNueva);
     const valor = dias > 0 ? Math.round(calcularPenalizacion(arrendatario.monto, dias)) : 0;
 
     return {
@@ -80,7 +72,7 @@ export default function ProrrogaForm({
       diaria: arrendatario.monto / 30,
       total: valor,
     };
-  }, [form.tipo, form.nuevaFechaPago, ancla, esperada, hoy, arrendatario.monto]);
+  }, [form.tipo, form.nuevaFechaPago, ancla, esperada, arrendatario.monto]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -159,8 +151,8 @@ export default function ProrrogaForm({
                 Permanente (nueva fecha estable)
               </div>
               <div className="text-xs text-gray-500 mt-0.5">
-                Cambia la fecha de pago de forma permanente. Genera penalización
-                solo si la nueva fecha queda DESPUÉS del próximo pago esperado.
+                Cambia la fecha de pago de forma permanente. Cobra los días que se
+                corre el día de pago (ej: del 3 al 15 = 12 días).
               </div>
             </div>
           </label>
@@ -206,7 +198,7 @@ export default function ProrrogaForm({
           >
             {penalizacionCalculada.dias > 0
               ? "Penalización calculada"
-              : "Sin multa — la nueva fecha es igual o anterior a la esperada"}
+              : "Sin corrimiento — la nueva fecha adelanta o iguala el día de pago actual"}
           </p>
           <div
             className={`space-y-1 text-xs ${
@@ -222,7 +214,7 @@ export default function ProrrogaForm({
               <span className="font-mono">{penalizacionCalculada.nueva}</span>
             </div>
             <div className="flex justify-between">
-              <span>Días de atraso:</span>
+              <span>Días corridos:</span>
               <span className="font-mono">{penalizacionCalculada.dias} días</span>
             </div>
             {penalizacionCalculada.dias > 0 && (

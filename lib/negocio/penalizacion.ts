@@ -60,26 +60,33 @@ export function proximaFechaDePagoDesdeAncla(ancla: Date, hoy: Date): Date {
 }
 
 /**
- * Días de atraso: cuánto se corre HACIA ADELANTE la nueva fecha de pago
- * respecto a la próxima fecha esperada desde el ancla.
- * Si hay un vencimiento impago en el pasado (ultimoVencimientoImpago), se usa
- * ese como referencia en vez del próximo ciclo futuro.
- * Si la nueva fecha es igual o anterior a la referencia, devuelve 0 (sin multa).
+ * Proyecta el día del ancla al mes/año de una fecha objetivo, ajustando el día
+ * al último del mes si no existe (ej: ancla día 31 → 28/29/30 según el mes).
+ * Ej: ancla día 3 + objetivo en agosto → 3-ago.
+ */
+export function anclaEnMesDe(ancla: Date, objetivo: Date): Date {
+  const y = objetivo.getFullYear();
+  const m = objetivo.getMonth();
+  const diaMax = ultimoDiaDelMes(y, m);
+  return new Date(y, m, Math.min(ancla.getDate(), diaMax), 12, 0, 0, 0);
+}
+
+/**
+ * Días corridos que se corre la fecha de pago en una prórroga PERMANENTE:
+ * diferencia entre la nueva fecha y el día-ancla proyectado a SU MISMO mes.
+ * Es el "corrimiento" del día de pago (RN-004; CA-003: día 5 → día 15 = 10 días).
+ *
+ * INDEPENDIENTE de:
+ *   - cuándo se registra la prórroga (no usa "hoy"), y
+ *   - si el mes está pagado o impago (la deuda mensual es un registro aparte, RN-006).
+ * Ej: ancla día 3 → nueva día 15 = 12 días, sea 15-jul o 15-ago.
+ * Si la nueva fecha adelanta (día ≤ ancla), no hay corrimiento → 0 (sin multa).
  */
 export function calcularDiasPenalizacion(
   ancla: Date,
-  nuevaFechaPago: Date,
-  hoy: Date,
-  ultimoVencimientoImpago?: Date | null
+  nuevaFechaPago: Date
 ): number {
-  let referencia = proximaFechaDePagoDesdeAncla(ancla, hoy);
-
-  // Si hay un vencimiento impago pasado y la nueva fecha lo supera,
-  // usar ese como referencia en vez del próximo ciclo futuro.
-  if (ultimoVencimientoImpago && ultimoVencimientoImpago < nuevaFechaPago) {
-    referencia = ultimoVencimientoImpago;
-  }
-
+  const referencia = anclaEnMesDe(ancla, nuevaFechaPago);
   const dias = Math.floor((nuevaFechaPago.getTime() - referencia.getTime()) / MS_DIA);
   return Math.max(0, dias);
 }

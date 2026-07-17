@@ -96,7 +96,16 @@ export async function POST(request: Request) {
           createdAt: p.createdAt,
         }))
       );
-      // Si hay meses impagos anteriores, usar el último vencimiento impago como referencia.
+      // Penalización = días que se corre el día de pago (RN-004), independiente
+      // de si el mes está pagado o impago (la deuda mensual es un registro aparte, RN-006).
+      const dias = calcularDiasPenalizacion(ancla, fechaNueva);
+      deudaPenalizacion =
+        dias > 0
+          ? Math.round(calcularPenalizacion(arrendatario.monto, dias))
+          : 0;
+
+      // El último mes impago se calcula aparte: al registrar la prórroga se salda
+      // (ver más abajo). NO afecta el cálculo de la penalización.
       const { mes: mesActual, anio: anioActual } = ymdEnChile(hoy);
       ultimoImpago = ultimoMesConDeuda(
         arrendatario.pagosMensuales,
@@ -104,14 +113,6 @@ export async function POST(request: Request) {
         mesActual,
         anioActual
       );
-      const ultimoVencimientoImpago = ultimoImpago
-        ? new Date(ultimoImpago.anio, ultimoImpago.mes - 1, ancla.getDate(), 12, 0, 0, 0)
-        : null;
-      const dias = calcularDiasPenalizacion(ancla, fechaNueva, hoy, ultimoVencimientoImpago);
-      deudaPenalizacion =
-        dias > 0
-          ? Math.round(calcularPenalizacion(arrendatario.monto, dias))
-          : 0;
     }
 
     // Mes/año derivados de la fecha (sirven al cálculo de fechaPagoVig mensual)
