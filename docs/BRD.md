@@ -5,6 +5,11 @@
 **Estado:** Aprobado
 **Versión:** 1.1 — Actualización post-implementación (modelo Abono + PagoMensual)
 
+> **Antes de auditar o marcar un "bug":** varios comportamientos que se ven raros desde el
+> código son **decisiones de negocio intencionales** (backfill de meses antiguos, la multa de
+> prórroga que se salda sola, el cierre de baja por lo realmente abonado, borrar un abono como
+> corrección). Están documentados con su porqué en **[`docs/decisiones_negocio.md`](decisiones_negocio.md)**.
+
 ---
 
 ## §1. Objetivo de negocio
@@ -85,7 +90,7 @@
 - `[RN-010]` Al cambiar de habitación: todos los datos viajan con el arrendatario. El sistema bloquea la asignación si la habitación destino está ocupada. El monto lo define el administrador en el momento del cambio
 - `[RN-011]` Los abonos **no tienen mes de destino** — solo registran fecha (cuándo se recibió el dinero) y monto. Se permite registrar con fecha retroactiva (RN-012). El ciclo determina a qué mes "pertenecen" (ver RN-018).
 - `[RN-012]` Los abonos pueden registrarse con fecha retroactiva.
-- `[RN-013]` Los abonos no se pueden eliminar, solo editar.
+- `[RN-013]` Un **abono** mal ingresado se puede **editar o eliminar** (`PUT`/`DELETE /api/abonos/[id]`) — es el mecanismo de corrección de un dato erróneo. Lo que **no se elimina** es un **`PagoMensual`** (la confirmación de un mes): esos solo se editan (no hay endpoint de borrado). Ver `docs/decisiones_negocio.md`.
 - `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan.
 - `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
@@ -154,7 +159,7 @@
 - `[CB-003]` Mes termina sin pago ni prórroga registrada → alerta al administrador
 - `[CB-004]` Estado "fecha de pago vencida" visible — resolución manual, no bloquea otras funciones
 - `[CB-005]` Dos arrendatarios con misma fecha de pago → alertas enviadas por separado
-- `[CB-006]` Intento de eliminar pago → bloqueado; solo se permite editar
+- `[CB-006]` Intento de eliminar un **pago mensual confirmado** (`PagoMensual`) → bloqueado; solo se permite editar. Un **abono** sí se puede eliminar: es corrección de dato (RN-013).
 - `[CB-007]` Intento de asignar habitación ocupada → bloqueado hasta dar de baja al ocupante actual
 - `[CB-008]` Habitación vacía por meses → aparece como disponible sin indicador especial
 

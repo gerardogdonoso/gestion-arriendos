@@ -279,10 +279,11 @@ type ResumenRecaudacion = {
     detalle: {
       arrendatarioId: number
       nombre: string
+      piso: number
       habitacion: number
-      monto: number       // monto acordado ese mes
-      abonado: number
-      estado: 'pagado' | 'parcial' | 'vencido'
+      monto: number       // esperado de ese arrendatario ese mes (baja: lo recibido)
+      pagado: boolean     // true si el mes está confirmado (PagoMensual)
+      estado: 'pagado' | 'pendiente' | 'vencido'
     }[]
   }[]
 }
@@ -642,17 +643,18 @@ Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
 
 ---
 
-### 4.6b `PUT /api/abonos/[id]`
+### 4.6b `PUT /api/abonos/[id]` · `DELETE /api/abonos/[id]`
 
-**BRD:** RN-013 (solo editar, no eliminar)
+**BRD:** RN-013 (un abono se corrige: editar o eliminar)
 
 ```ts
-// Body
+// PUT — Body
 {
-  monto?: number
-  fechaAbono?: string
+  monto?: number       // revalida el cupo del ciclo excluyendo el monto actual
+  fechaAbono?: string  // no puede ser futura
 }
-// No se permite DELETE (RN-013)
+// DELETE — sin body. Elimina un abono mal ingresado (mecanismo de corrección).
+// Lo que NO tiene endpoint de borrado es PagoMensual (confirmación de mes) — ver CB-006.
 ```
 
 ---
@@ -725,12 +727,20 @@ Marca la penalización de una prórroga permanente como pagada. Irreversible.
 ```ts
 // Query: ?anio=2026 (default: año actual)
 // Response: ResumenRecaudacion (ver sección 2.7)
-// Lógica:
+// Lógica (lib/negocio/recaudacion.ts:computarRecaudacion — PagoMensual, NO suma de abonos):
 // 1. Para cada mes (1 a mes actual):
-//    a. Obtener arrendatarios activos ese mes
-//    b. Sumar abonos registrados
-//    c. Calcular pendiente = sum(montos) - sum(abonos)
-// 2. Total anual = suma de todos los meses
+//    a. Incluir a cada arrendatario cuyo mes de entrada ya llegó.
+//    b. Recaudado = suma de los PagoMensual CONFIRMADOS de ese mes.
+//       NO se suman abonos: el abono se consume al confirmar el mes; sumarlo
+//       además contaría el mismo dinero dos veces.
+//    c. Esperado = monto acordado de cada arrendatario incluido.
+//    d. Pendiente = max(0, esperado − recaudado).
+// 2. Total anual = suma de lo recaudado de todos los meses.
+// Reglas de BAJA (ver §5.4 y docs/decisiones_negocio.md):
+//    - Un mes ya confirmado (con PagoMensual) siempre cuenta, aunque esté de baja.
+//    - Un mes cerrado de una baja vale lo REALMENTE recibido (cierre por lo
+//      abonado), no el monto teórico.
+//    - Un mes SIN pago, del mes de salida en adelante, no se espera (se fue).
 ```
 
 ---
@@ -891,12 +901,25 @@ esMesFuturo(mes: number, anio: number, hoy?: Date): boolean
 ```ts
 // BRD: DA-014, DA-015, DA-016
 
-// Calcula resumen de recaudación para un año
-calcularRecaudacion(
-  arrendatarios: ArrendatarioConPagos[],
+// Recaudación = PagosMensuales confirmados. NO es suma de abonos: los abonos se
+// consumen al confirmar el mes; sumarlos además duplicaría el mismo dinero.
+
+// Wrapper con DB: lee arrendatarios + pagosMensuales del año y delega en el cálculo puro.
+calcularRecaudacion(anio: number): Promise<RecaudacionData>
+
+// Cálculo puro y testeable (sin DB). "hoy" se inyecta para poder testear.
+computarRecaudacion(
+  arrendatarios: ArrendatarioRecaudacion[],
   anio: number,
-  mesActual: number
-): ResumenRecaudacion
+  hoy: Date
+): RecaudacionData
+// Reglas de baja (tests en lib/negocio/recaudacion.test.ts):
+// - Un mes ya confirmado (PagoMensual) siempre cuenta, aun estando de baja.
+// - Un mes cerrado de una baja vale lo REALMENTE recibido (cierre por lo abonado).
+// - Un mes SIN pago, del mes de salida en adelante, no se espera. La comparación
+//   es por MES (no por el día exacto de la baja), para que el día del clic en
+//   "dar de baja" no altere la contabilidad. Usa fechaBaja; updatedAt es el
+//   respaldo para bajas antiguas registradas antes de que existiera fechaBaja.
 ```
 
 ---
@@ -1147,7 +1170,7 @@ Admin abre /arrendatarios/[id]
 | RN-001 / CB-007 | "La habitación N está ocupada. Da de baja al arrendatario actual primero." |
 | RN-002 | Campo fecha de entrada deshabilitado + tooltip "La fecha de entrada no se puede modificar" |
 | RN-011 / CB-002 | "No se pueden registrar pagos de meses futuros" |
-| RN-013 / CB-006 | No hay botón eliminar. Tooltip en ícono de info: "Los pagos no se pueden eliminar, solo editar" |
+| RN-013 / CB-006 | Un **pago mensual confirmado** no se elimina, solo se edita. Un **abono** sí se puede corregir (editar o eliminar). |
 | CB-007 (cambio habitación) | "La habitación N está ocupada" |
 
 ### Estados vacíos

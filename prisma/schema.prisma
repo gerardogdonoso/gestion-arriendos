@@ -23,6 +23,10 @@ model Arrendatario {
   fechaPagoVig  Int
   monto         Float
   estado        String     @default("activo")
+  // Fecha real en que se dio de baja. Se fija una vez y NO se mueve al editar
+  // otros campos (a diferencia de updatedAt), para que la recaudación de meses
+  // ya cerrados no cambie retroactivamente.
+  fechaBaja     DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   abonos        Abono[]

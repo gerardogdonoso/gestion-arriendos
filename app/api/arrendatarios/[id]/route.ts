@@ -4,7 +4,14 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasRestantes, tieneDeudaVencida } from "@/lib/negocio/semaforo";
+import {
+  calcularEstadoPago,
+  calcularDiasRestantes,
+  tieneDeudaVencida,
+  mesesImpagosLista,
+  ymdEnChile,
+} from "@/lib/negocio/semaforo";
+import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
@@ -235,6 +242,37 @@ export async function PUT(request: Request, { params }: Params) {
       }
     }
 
+    // Al dar de baja: cerrar el mes final por lo REALMENTE abonado.
+    // Si abonó 80.000 de 150.000 y se va, el pago final son esos 80.000 (no el
+    // monto teórico). La confirmación consume los abonos del ciclo, así que el
+    // dinero no se cuenta dos veces. FIFO: cierra el mes impago más antiguo.
+    let cierreBaja: { mes: number; anio: number; monto: number } | null = null;
+    if (estado === "baja" && actual.estado !== "baja") {
+      const conPagos = await prisma.arrendatario.findUnique({
+        where: { id: arrendatarioId },
+        include: {
+          abonos: { select: { monto: true, createdAt: true } },
+          pagosMensuales: { select: { mes: true, anio: true, confirmadoEn: true } },
+        },
+      });
+      if (conPagos) {
+        const totalAbonos = abonosDelCiclo(conPagos.abonos, conPagos.pagosMensuales)
+          .reduce((s, a) => s + a.monto, 0);
+        if (totalAbonos > 0) {
+          const { mes: mesActual, anio: anioActual } = ymdEnChile(new Date());
+          const impagos = mesesImpagosLista(
+            conPagos.pagosMensuales,
+            conPagos.fechaEntrada,
+            mesActual,
+            anioActual
+          );
+          if (impagos.length > 0) {
+            cierreBaja = { ...impagos[0], monto: totalAbonos };
+          }
+        }
+      }
+    }
+
     const actualizado = await prisma.arrendatario.update({
       where: { id: arrendatarioId },
       data: {
@@ -260,9 +298,34 @@ export async function PUT(request: Request, { params }: Params) {
           fechaPagoOrig: Number(fechaPagoOrig),
           fechaPagoVig: Number(fechaPagoOrig),
         }),
-        ...(estado === "baja" && { estado: "baja" }),
+        // fechaBaja se fija una sola vez: es la fecha real de salida y no debe
+        // moverse si después se edita cualquier otro dato del arrendatario.
+        ...(estado === "baja" && {
+          estado: "baja",
+          ...(actual.fechaBaja === null && { fechaBaja: new Date() }),
+        }),
       },
     });
+
+    if (cierreBaja) {
+      await prisma.pagoMensual.upsert({
+        where: {
+          arrendatarioId_mes_anio: {
+            arrendatarioId,
+            mes: cierreBaja.mes,
+            anio: cierreBaja.anio,
+          },
+        },
+        update: { monto: cierreBaja.monto, confirmadoEn: new Date() },
+        create: {
+          arrendatarioId,
+          mes: cierreBaja.mes,
+          anio: cierreBaja.anio,
+          monto: cierreBaja.monto,
+          confirmadoEn: new Date(),
+        },
+      });
+    }
 
     return NextResponse.json({ data: { id: actualizado.id } });
   } catch (error) {

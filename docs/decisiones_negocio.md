@@ -1,0 +1,119 @@
+# Decisiones de negocio — comportamientos INTENCIONALES
+
+**Última actualización:** 2026-07-19
+**Fuente de verdad:** `docs/BRD.md` · complementa reglas RN con el criterio del dueño.
+
+> **Para auditorías (humanas o de agentes):** los comportamientos de este documento
+> **NO son bugs**. Fueron confirmados por el dueño del negocio. Se ven "raros" desde el
+> código, pero responden a cómo opera realmente la hostal. Antes de marcar cualquiera de
+> estos como defecto, leer aquí el porqué. Si algo parece contradecir una regla RN,
+> este documento manda para estos casos puntuales.
+
+---
+
+## D-01 · Backfill de meses pasados al registrar un arrendatario antiguo
+
+**Qué hace:** al crear un arrendatario cuya **fecha de entrada es de un mes anterior** al
+actual, el sistema confirma automáticamente un `PagoMensual` (por el monto acordado) para
+cada mes intermedio entre la entrada y hoy.
+
+**Por qué es intencional:** la hostal ya operaba **antes** de existir la app. Registrar a
+gente que ya vivía ahí implica dar por pagados los meses que efectivamente ya pagaron; si
+no, aparecerían como deudores falsos apenas se los ingresa.
+
+**Dónde:** `app/api/arrendatarios/route.ts:204-243` (bloque "Backfill automático").
+Relacionado con `RN-015` (declaración del primer mes al dar de alta).
+
+---
+
+## D-02 · La penalización de prórroga permanente se salda sola
+
+**Qué hace:** cuando un arrendatario **queda al día** (al confirmar los pagos que cubren su
+deuda, o al abrir su ficha sin deuda vencida), las prórrogas permanentes con
+`penalizacionPagada = false` pasan a `true` automáticamente.
+
+**Por qué es intencional:** la multa de prórroga **no es bloqueante** para seguir pagando el
+arriendo (`RN-006`: penalización y pago mensual son registros independientes). Una vez que
+la persona se pone al día, arrastrar la marca de multa pendiente sólo genera cajas de deuda
+fantasma. La decisión es que ponerse al día cancela la multa.
+
+**Dónde:** `app/api/pagos-mensuales/route.ts:157-183` (`autoSaldarProrrogas`) y
+`app/(dashboard)/arrendatarios/[id]/page.tsx` (auto-saldo al render si no hay deuda vencida).
+
+**Consecuencia esperada (tampoco es bug):** como el ancla del cálculo de multa es "la última
+prórroga permanente **pagada**" (`SPEC.md` §5.2), auto-saldar mueve el ancla. Esto es parte
+del diseño, no un efecto colateral no deseado.
+
+---
+
+## D-03 · Baja con abono parcial: cierre FIFO al mes impago más antiguo
+
+**Qué hace:** al dar de baja a alguien que dejó dinero abonado sin confirmar, el sistema crea
+**un solo** `PagoMensual` de cierre, con el **total realmente abonado del ciclo**, sobre el
+**mes impago más antiguo** (FIFO). Los demás meses que quedaran debiendo **no se registran**
+(no se les crea PagoMensual).
+
+**Por qué es intencional:** si abonó 80.000 de 150.000 y se va, el pago final son esos 80.000
+—lo que de verdad entró—, no el monto teórico. Esos 80.000 caen en el mes más viejo que
+adeudaba. Lo que no alcanzó a pagar simplemente no se cobra: se fue.
+
+**Dónde:** `app/api/arrendatarios/[id]/route.ts:245-274` (`cierreBaja` sobre `impagos[0]`).
+
+---
+
+## D-04 · Recaudación de una baja: cuenta lo recibido, no cambia según el día del clic
+
+**Qué hace:** en el dashboard de recaudación, para un arrendatario de baja:
+- Un mes ya confirmado (`PagoMensual`) **siempre cuenta**, aunque esté de baja: es plata
+  recibida y no puede desaparecer del histórico.
+- El mes de cierre de la baja vale **lo realmente recibido** (el cierre de D-03), no el monto
+  teórico: si cerró en 80.000, lo esperado de ese mes baja a 80.000 (pendiente 0).
+- Un mes **sin pago**, del **mes de salida en adelante**, **no se espera** (se fue).
+
+**Por qué es "por mes" y no por fecha exacta:** el mes de salida se decide comparando el
+**mes** de la baja, **no el timestamp exacto** del clic. Antes se comparaba la fecha de salida
+contra el fin de mes, y eso hacía que dar de baja el **último día del mes** dejara la deuda de
+ese mes como esperada, mientras que darla cualquier otro día la borraba. El día en que se
+presiona "dar de baja" **no debe cambiar** la contabilidad. (Corregido 2026-07-19.)
+
+**`fechaBaja` congela el histórico:** la fecha real de salida se guarda una sola vez y no se
+mueve al editar otros datos. Así, corregir el teléfono de una baja meses después no revive
+deuda de meses ya cerrados. `updatedAt` es solo respaldo para bajas antiguas sin `fechaBaja`.
+
+**Dónde:** `lib/negocio/recaudacion.ts:computarRecaudacion` · tests en
+`lib/negocio/recaudacion.test.ts` · fija `fechaBaja` en `arrendatarios/[id]/route.ts:301-306`.
+
+---
+
+## D-05 · Un abono se corrige editándolo o eliminándolo
+
+**Qué hace:** un `Abono` mal ingresado se puede **editar** (`PUT /api/abonos/[id]`) o
+**eliminar** (`DELETE /api/abonos/[id]`).
+
+**Por qué es intencional:** es el mecanismo de corrección de un error de tipeo. Lo que **no**
+se elimina es un `PagoMensual` (la confirmación de un mes) — para eso no hay endpoint de
+borrado, solo edición (`CB-006`). La antigua redacción de `RN-013` ("los abonos no se pueden
+eliminar") quedó obsoleta con el modelo Abono + PagoMensual y fue corregida.
+
+**Dónde:** `app/api/abonos/[id]/route.ts:90-106` (`DELETE`). Regla: `RN-013` (actualizada).
+
+---
+
+## D-06 · `fechaAbono` es informativa: el ciclo se corta por `createdAt`
+
+**Qué hace:** el campo "fecha del abono" (`fechaAbono`) sirve para mostrar y ordenar cuándo se
+recibió el dinero. La lógica de **a qué ciclo pertenece** un abono usa `createdAt` (el momento
+en que se registró en el sistema), no `fechaAbono`.
+
+**Por qué NO es bug:** en el uso normal ambos coinciden. Para que `fechaAbono` "regalara" un
+mes haría falta una secuencia rebuscada que no ocurre en la operación real. Queda anotado como
+**posible mejora opcional** (hacer que `fechaAbono` maneje el ciclo), no como defecto.
+
+**Dónde:** `lib/negocio/abonos.ts:abonosDelCiclo` (corta por `createdAt`). Reglas `RN-011`,
+`RN-017`, `RN-018`.
+
+---
+
+*Este documento nació de una auditoría orquestada (2026-07-19). Varios de estos puntos
+fueron marcados como "bug" por la auditoría y el dueño los confirmó como intencionales. Se
+escriben aquí para no volver a pagar ese análisis ni re-marcarlos.*
