@@ -13,12 +13,12 @@ App web para administrar pagos mensuales de un edificio de arriendo de habitacio
 | Frontend | Next.js 16 (App Router) + React 19 + Tailwind CSS |
 | Backend | Next.js API Routes |
 | ORM | Prisma 6 |
-| DB | PostgreSQL (Neon serverless en producción, SQLite local en dev) |
+| DB | PostgreSQL (Neon serverless; provider fijo en `postgresql`, sin SQLite) |
 | Auth | Cookie httpOnly firmada con HMAC-SHA256 + middleware Edge |
 | Deploy | Vercel (auto-deploy desde `main`) |
 | Alertas | WhatsApp Cloud API |
 | Tests | Vitest |
-| CI | GitHub Actions (lint + typecheck + tests en cada push) |
+| CI | GitHub Actions (typecheck + tests en cada push) |
 
 ## Arquitectura
 
@@ -26,7 +26,7 @@ App web para administrar pagos mensuales de un edificio de arriendo de habitacio
 Request
   → middleware.ts (verifica cookie session, redirect a /login si falta)
     → app/api/* (route handlers)
-      → lib/validaciones/* (input validation, RN-001..RN-013)
+      → lib/validaciones/* (input validation: RN-001 + cotas numéricas)
         → lib/negocio/* (reglas de negocio puras, sin side-effects)
           → prisma → Neon Postgres
 ```
@@ -67,7 +67,7 @@ npm run db:studio  # Prisma Studio (GUI de la DB)
 app/
   (auth)/login/         pantalla de login
   (dashboard)/          páginas autenticadas (grilla, pagos, prorrogas, recaudación)
-  api/                  endpoints REST (arrendatarios, pagos, prorrogas, auth, alertas/cron)
+  api/                  endpoints REST (arrendatarios, abonos, pagos-mensuales, prorrogas, auth, alertas/cron)
 components/
   arrendatarios/        UI por dominio
   pagos/                semáforo, abono, historial
@@ -75,7 +75,7 @@ components/
   recaudacion/          dashboard mensual
   auth/                 login + logout
 lib/
-  negocio/              reglas de negocio puras (RN-001..RN-016)
+  negocio/              reglas de negocio puras (semáforo, penalización, recaudación, abonos, prórroga…)
   validaciones/         validadores de input
   alertas/              integración WhatsApp Cloud API
   auth.ts               HMAC session signing/verify
@@ -94,20 +94,22 @@ docs/
 Implementadas en `lib/negocio/` con tests en `*.test.ts` adyacentes:
 
 - **RN-001** — Una habitación = un arrendatario activo a la vez.
-- **RN-002** — `fechaEntrada` es **inmutable** una vez creado el arrendatario.
-- **RN-004** — Penalización por prórroga permanente: `monto ÷ 30 × días de atraso`. Días de atraso = diferencia entre nueva fecha y próxima fecha esperada desde el ancla del calendario.
+- **RN-002** — `fechaEntrada` se edita **solo para corregir** un error de registro (con advertencia), no de forma libre. Ver `docs/decisiones_negocio.md` D-07.
+- **RN-004** — Penalización por prórroga permanente: `monto ÷ 30 × días de deferimiento` (cuánto se corre la fecha respecto al vencimiento vigente, **no** desde la fecha de entrada). Detalle en `docs/SPEC.md` §5.2.
 - **RN-005** — La penalización solo aplica en prórroga **permanente** (las temporales no penalizan).
-- **RN-011** — No se pueden registrar pagos de meses futuros.
-- **RN-013** — Los pagos no se pueden **eliminar**, solo **editar**.
+- **RN-011** — Los abonos **no tienen mes de destino**: registran solo fecha y monto; el ciclo determina a qué mes pertenecen.
+- **RN-013** — Un **abono** se puede editar o eliminar (corrección de dato). Lo que no se elimina es un **`PagoMensual`** confirmado.
 - **RN-016** — Penalización pagada es **irreversible** (sirve como ancla para el cálculo siguiente).
 
 ## Semáforo de pagos (DA-010)
 
-| Color | Estado |
-|---|---|
-| 🟢 Verde | Pagado completo |
-| 🟡 Amarillo | Abono parcial |
-| 🔴 Rojo | Impago (vencido) |
+Se basa en la **confirmación mensual** (`PagoMensual`), no en sumar abonos. Verdad en `lib/negocio/semaforo.ts`.
+
+| Color | Estado (string) | Cuándo |
+|---|---|---|
+| 🟢 Verde | `pagado` / `al_dia` | mes confirmado, o aún lejos del vencimiento |
+| 🟡 Amarillo | `pendiente` | faltan ≤2 días para vencer |
+| 🔴 Rojo | `vencido` | venció sin confirmar, o hay deuda histórica |
 
 ## Licencia
 

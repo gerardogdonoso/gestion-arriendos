@@ -70,7 +70,7 @@ type HabitacionVista = {
   arrendatario?: {
     id: number
     nombre: string
-    estadoPago: 'pagado' | 'parcial' | 'vencido'
+    estadoPago: 'pagado' | 'al_dia' | 'pendiente' | 'vencido'
     diasRestantes: number  // días hasta fecha de pago vigente (negativo = vencido)
   }
 }
@@ -80,7 +80,7 @@ type HabitacionVista = {
 - Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
 - Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
 - Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
-- Leyenda: 🟢 Pagado / 🟡 Parcial / 🔴 Impago / ⚪ Libre
+- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
 - Nav inferior: **Recaudación · Prórrogas · Salir** (el botón "Pagos" fue eliminado en v1.1)
@@ -127,7 +127,7 @@ type HabitacionVista = {
 - Nombre, habitación, estado (activo/baja), badge semáforo mes actual
 
 **B — Datos de pago**
-- Fecha de entrada original (inmutable, con nota "Inmutable")
+- Fecha de entrada original (editable **solo para corregir** un error de registro, con advertencia — RN-002 / decisiones D-07)
 - Fecha de pago vigente (resaltado si hay prórroga activa)
 - Monto mensual actual
 - Días restantes / días vencido
@@ -167,14 +167,14 @@ type ArrendatarioDetalle = {
   fechaPagoVig: number      // día vigente
   monto: number
   estado: 'activo' | 'baja'
-  estadoPagoMesActual: 'pagado' | 'parcial' | 'vencido'
+  estadoPagoMesActual: 'pagado' | 'al_dia' | 'pendiente' | 'vencido'
   diasRestantes: number
   pagosPorMes: {
     mes: number
     anio: number
     abonos: { id: number; monto: number; fechaAbono: string }[]
     totalAbonado: number
-    estadoPago: 'pagado' | 'parcial' | 'vencido'
+    estadoPago: 'pagado' | 'al_dia' | 'pendiente' | 'vencido'
   }[]
   prorrogaActiva?: {
     tipo: 'temporal' | 'permanente'
@@ -206,8 +206,8 @@ type ArrendatarioDetalle = {
 | Teléfono | ✅ | — |
 | Habitación | ✅ | Solo libres disponibles (RN-010) |
 | Monto mensual | ✅ | Aplica desde mes actual (RN-008) |
-| Fecha de entrada | ❌ | Inmutable (RN-002) |
-| Día de pago original | ❌ | Inmutable (RN-002) |
+| Fecha de entrada | ⚠️ | Editable **solo para corregir** un error de registro, con advertencia (RN-002 / decisiones D-07) |
+| Día de pago original | ⚠️ | Se deriva del día de la fecha de entrada; cambia si se corrige la entrada |
 
 - Monto: mostrar nota "El nuevo monto aplica desde este mes. El historial previo conserva los montos originales."
 - Habitación: si cambia → validar que destino esté libre (CB-007)
@@ -328,7 +328,7 @@ type Props = {
 ```ts
 // components/pagos/SemaforoEstado.tsx
 type Props = {
-  estado: 'pagado' | 'parcial' | 'vencido' | 'libre'  // 'libre' = habitación sin arrendatario
+  estado: 'pagado' | 'al_dia' | 'pendiente' | 'vencido' | 'libre'  // 'libre' = habitación sin arrendatario
   size?: 'sm' | 'md' | 'lg'   // default: 'md'
   showLabel?: boolean          // default: false
 }
@@ -372,7 +372,7 @@ type Props = {
 - Fecha del abono (date, permite retroactiva — RN-012, default: `fechaHoyLocal()`)
 
 **Validaciones (backend):**
-- `creditoCiclo + montoNuevo > monto` → 422 con mensaje de cap (RN-017)
+- `creditoCiclo + montoNuevo > cupo` (cupo = monto × max(1, mesesImpagos)) → 422 con mensaje de cap (RN-017)
 - Si ya hay abonos que cubren el mes → "Ya hay $X disponibles. Confirma el mes primero."
 
 **Post-submit:** reset de campos (monto vacío, fecha = hoy)
@@ -440,7 +440,7 @@ type Props = {
 - Si temporal: mes y año afectado (default: mes actual)
 
 **Lógica de penalización (solo permanente):**
-- Calcular automáticamente: `monto ÷ 30 × días desde fechaEntrada`
+- Calcular automáticamente: `monto ÷ 30 × días de deferimiento` (cuánto se corre la fecha respecto al vencimiento del ciclo actual; ver §5.2). **No** son días desde la fecha de entrada.
 - Mostrar preview: "Penalización calculada: $12.500 (10 días × $1.250/día)"
 - El campo es de solo lectura (calculado en frontend, confirmado en backend)
 
@@ -634,7 +634,7 @@ Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
 }
 // Validaciones:
 // - monto > 0 y <= LIMITES.MONTO_MAX
-// - creditoCiclo + monto > arrendatario.monto → 422 (RN-017)
+// - creditoCiclo + monto > cupo dinámico (monto × max(1, mesesImpagos)) → 422 (RN-017)
 //   Mensaje 1: "Ya hay $X disponibles. No puedes agregar más hasta confirmar el mes."
 //   Mensaje 2: "El abono excede el cupo. Máximo: $espacio"
 // Response: { data: { id } }
@@ -806,15 +806,17 @@ calcularEstadoPago(
   hoy: Date,
   mes: number,           // 1-12
   anio: number,
-  pagoConfirmado: boolean  // true si existe PagoMensual para ese mes
-): 'pagado' | 'pendiente' | 'vencido'
-// Lógica (3 estados — BRD §6 DA-010 v1.1):
+  pagoConfirmado: boolean, // true si existe PagoMensual para ese mes
+  deudaVencida: boolean    // true si hay algún mes anterior impago ya vencido
+): 'pagado' | 'al_dia' | 'pendiente' | 'vencido'
+// Lógica (4 estados — BRD §6 DA-010):
 // - 'pagado':   pagoConfirmado === true
-// - 'pendiente': !pagoConfirmado y hoyChile < fechaDePagoVig
-// - 'vencido':  !pagoConfirmado y hoyChile >= fechaDePagoVig
+// - 'vencido':  !pagoConfirmado y (ya venció el día de pago en TZ Chile, o deudaVencida)
+// - 'pendiente' (amarillo): !pagoConfirmado y faltan 2 días o menos para vencer
+// - 'al_dia'   (verde):     !pagoConfirmado y faltan más de 2 días
 //
-// IMPORTANTE: el estado 'parcial' ya NO existe desde v1.1.
-// El progreso de abonos (barra $X/$Y) se muestra en el detalle, no en el semáforo.
+// IMPORTANTE: el estado 'parcial' NO existe. Un abono parcial no cambia el semáforo;
+// el progreso (barra $X/$Y) se muestra en el detalle del arrendatario.
 // La comparación de fechas se hace en TZ America/Santiago (Vercel corre en UTC).
 
 // Días restantes hasta la fecha de pago del mes actual (en TZ Chile)
@@ -1004,43 +1006,21 @@ export function parseMonto(value: string): number
 
 ### 5.7 `lib/validaciones/*` — Validadores deterministas
 
-Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Implementadas en `lib/validaciones/pagos.ts`, tests verdes en `lib/validaciones/pagos.test.ts` (7 tests).
+Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Hoy `lib/validaciones/pagos.ts` exporta **solo** `validarHabitacionDisponible` (RN-001); tests en `lib/validaciones/pagos.test.ts`.
 
 ```ts
-// RN-011 (extendida mayo 2026): se permiten meses pasados, actual, o futuros
-//        hasta 12 meses adelante (anticipos).
-// RN-012: Sí se permiten pagos retroactivos.
-// Implementación: lib/validaciones/pagos.ts
-validarMesPago(
-  mes: number,        // 1-12
-  anio: number,       // ej. 2026
-  hoy: Date = new Date()
-): { valido: boolean; error?: string }
-// Pseudocódigo determinista:
-//   mesActual  = hoy.getMonth() + 1        // 1-12
-//   anioActual = hoy.getFullYear()
-//   // Calcular límite superior (12 meses adelante)
-//   limiteMesTotal = mesActual + 12        // ej. 5 + 12 = 17
-//   limiteAnio     = anioActual + Math.floor((limiteMesTotal - 1) / 12)
-//   limiteMes      = ((limiteMesTotal - 1) % 12) + 1
-//   // Comparar (anio, mes) <= (limiteAnio, limiteMes)
-//   si (anio, mes) > (limiteAnio, limiteMes) → INVÁLIDO ("fuera de rango: máx 12 meses adelante")
-//   sino → válido
-// Tabla de casos límite (asumiendo hoy = 2026-05-15):
-//   (5,  2026) → válido (mes actual)
-//   (4,  2026) → válido (retroactivo, RN-012)
-//   (12, 2025) → válido (retroactivo, año anterior)
-//   (6,  2026) → válido (anticipo 1 mes)
-//   (5,  2027) → válido (anticipo 12 meses, límite)
-//   (6,  2027) → INVÁLIDO (13 meses → "fuera de rango: máximo 12 meses adelante")
-//   (1,  2028) → INVÁLIDO (más de un año)
+// RN-011 / RN-012: los abonos NO tienen mes de destino y admiten fecha retroactiva.
+// NO existe validarMesPago ni "anticipos hasta 12 meses" — eso era un diseño previo
+// que no se implementó. La confirmación de un mes (POST /api/pagos-mensuales) solo
+// admite meses YA VENCIDOS (filtro `soloVencidos`), nunca futuros. El mes al que
+// "pertenece" un abono lo decide el ciclo (abonosDelCiclo), no una validación de mes.
 
-// RN-017: Cap de ciclo — implementado directamente en app/api/abonos/route.ts
-// usando abonosDelCiclo() de lib/negocio/abonos.ts.
-// La función validarSobrepago() ya no es la ruta principal de validación del cap.
-// El cap se calcula como:
+// RN-017: Cap de ciclo — implementado en app/api/abonos/route.ts usando
+// abonosDelCiclo() de lib/negocio/abonos.ts. El cupo es DINÁMICO (no un solo mes):
+//   cupo         = arrendatario.monto * Math.max(1, mesesImpagos)
 //   creditoCiclo = abonosDelCiclo(abonos, pagosMensuales).reduce((s,a) => s+a.monto, 0)
-//   si creditoCiclo + montoNuevo > arrendatario.monto → 422
+//   si creditoCiclo + montoNuevo > cupo → 422   (ver docs/decisiones_negocio.md D-08)
+// No existe validarSobrepago como ruta de validación.
 
 // RN-001: Una habitación = un arrendatario activo a la vez.
 // CB-007: El sistema bloquea la asignación si la habitación está ocupada.

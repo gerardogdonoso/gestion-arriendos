@@ -1,106 +1,47 @@
-# App de Gestión de Arriendos
+# App de Gestión de Arriendos — Guía para agentes
+
+App web (Next.js + Prisma + PostgreSQL) para administrar pagos, prórrogas, penalizaciones y
+recaudación de un edificio de habitaciones en arriendo. Deploy en Vercel (auto desde `main`).
+
+> Esta guía contiene **solo lo que no se deduce leyendo el repo**. El stack, las versiones, la
+> estructura de carpetas y los conteos de tests se leen de `package.json`, del árbol de archivos
+> y de `npm test` — no se copian aquí, porque envejecen y terminan mintiendo.
 
 ## Fuente única de verdad
-El archivo `docs/BRD.md` es la fuente única de verdad de este proyecto.
+- **`docs/BRD.md`** — negocio: reglas `RN-xxx`, datos `DA-xxx`, criterios `CA/CB`. **Manda ante cualquier conflicto.**
+- **`docs/SPEC.md`** — cómo se implementa. Si el SPEC contradice al BRD, manda el BRD.
+- **`docs/decisiones_negocio.md`** — comportamientos que *parecen* bug pero son intencionales, confirmados por el dueño. **Leerlo antes de marcar algo como bug.**
 
 ## Reglas obligatorias
-- Antes de escribir código, leer completo `docs/BRD.md`.
-- No inventar nombres alternativos para tablas, campos, estados, reglas o componentes.
-- No implementar nada que no esté definido en `docs/BRD.md`.
-- Si existe cualquier ambigüedad, detenerse y preguntar antes de continuar.
-- Trabajar por fases y por tareas pequeñas.
-- No avanzar a otra tarea sin terminar y validar la actual.
+- Leer `docs/BRD.md` antes de escribir código.
+- No inventar nombres de tablas, campos, estados, reglas ni componentes: usar los del BRD/código.
+- No implementar nada que no esté en el BRD. Ante ambigüedad, **detenerse y preguntar**.
+- El criterio de negocio lo pone el dueño; una auditoría solo levanta sospechas, no decide.
 
-## Stack (estado real, verificar contra `package.json` antes de asumir)
-- **Framework:** Next.js 16 (App Router) + React 19
-- **Base de datos:** PostgreSQL (Neon serverless en producción) · SQLite (dev local con `prisma migrate dev`)
-- **ORM:** Prisma 6
-- **Estilos:** Tailwind CSS 3.4
-- **Auth:** Cookie httpOnly firmada con HMAC-SHA256 + middleware Edge (`middleware.ts` + `lib/auth.ts`)
-- **Deploy:** Vercel (auto-deploy desde `main`)
-- **Tests:** Vitest 2 (`npm test` → 35/35 verde)
-- **CI:** GitHub Actions (`.github/workflows/ci.yml`) — typecheck + tests en cada push
-- **Alertas:** WhatsApp Cloud API (Meta)
+## Políticas correctivas (por qué antes la doc derivaba)
+Los errores repetidos fueron de dos familias: **verdad duplicada** y **reglas sin test**. Para que no vuelvan:
+1. **Un dato, un lugar.** Si un valor, regla o tabla aparece en ≥2 archivos, se extrae a una fuente y los demás la **apuntan** (no la copian). Los docs no reproducen tablas del BRD.
+2. **Toda regla y todo bug se vuelve test — antes de arreglar.** Escribir el test que falla con datos reales, verlo rojo, luego corregir. El CI corre los tests en cada push: el test es la barrera. El type-check no ve errores de plata.
+3. **Corrección al contacto.** Si el código contradice un doc, se corrige el doc en la **misma** sesión.
+4. **Checklist antes de tocar plata o meses:** ¿hay test que fije el invariante? ¿uso la foto del mes (`PagoMensual`) o el valor actual? ¿comparo por mes o por instante exacto?
 
-## Estructura de carpetas clave
-- `app/` — páginas y rutas (Next.js App Router)
-- `app/api/` — endpoints REST del backend
-- `components/` — UI reutilizable organizada por dominio
-- `lib/negocio/` — lógica de negocio pura (implementa reglas RN-001 a RN-014)
-- `lib/alertas/` — integración WhatsApp Meta API
-- `lib/validaciones/` — validaciones de entrada
-- `prisma/` — esquema y migraciones de base de datos
-- `types/` — tipos TypeScript globales
-- `hooks/` — React hooks por dominio
-- `docs/` — BRD y documentación del proyecto
-
-## Reglas de negocio críticas (resumen desde BRD §5)
-- RN-001: Una habitación = un arrendatario activo a la vez
-- RN-002: La fecha de entrada original es INMUTABLE
-- RN-004: Penalización = monto ÷ 30 × días corridos desde fecha de entrada
-- RN-005: Penalización solo aplica en prórroga PERMANENTE
-- RN-006: Penalización y pago mensual son registros INDEPENDIENTES
-- RN-007: El historial de pagos pertenece al arrendatario (no a la habitación)
-- RN-011: No se pueden registrar pagos de meses FUTUROS
-- RN-013: Los pagos no se pueden ELIMINAR, solo editar
-
-## Semáforo de pagos (DA-010 — verdad: `lib/negocio/semaforo.ts`)
-
-3 estados deterministas. Ver tabla completa en `docs/BRD.md` §6 DA-010.
-
-| Color | String en código | Cuándo |
-|---|---|---|
-| 🟢 Verde | `"pagado"` | `montoAbonado >= montoEsperado` o aún no llegó el día de pago |
-| 🟡 Amarillo | `"parcial"` | hay abono parcial (`0 < montoAbonado < montoEsperado`) |
-| 🔴 Rojo | `"vencido"` | sin abono y `hoyChile >= díaDePago` — el día de pago inclusive (TZ Chile) |
-
-**No existe** `"impago"` como string en el código. El verde cubre dos sub-casos.
-
-## Variables de entorno requeridas
-Ver `.env.example` para todas las variables necesarias.
-
-## Forma de trabajo
-- Leer `CLAUDE.md` y `docs/BRD.md` al inicio de cada sesión.
-- Primero explorar y planificar.
-- Proponer cambios antes de implementar.
-- Validar contra criterios de aceptación CA-001 a CA-006 del BRD.
+## Convenciones críticas no obvias
+- **Las reglas de plata viven en el código + BRD, no en resúmenes.** No copiar sus tablas aquí.
+  - **Semáforo** → `lib/negocio/semaforo.ts` + BRD §6 DA-010. Se basa en `PagoMensual` confirmado, **no** en sumar abonos.
+  - **Penalización** → `docs/SPEC.md` §5.2 + `lib/negocio/penalizacion.ts`. Son días de **deferimiento** desde el ancla del ciclo, **no** días desde la fecha de entrada.
+  - **Recaudación** → `lib/negocio/recaudacion.ts`. Cuenta `PagoMensual`; un mes pagado vale la foto de ese mes (no el monto actual).
+- **TZ Chile:** Vercel corre en UTC; las fechas de pago se comparan en `America/Santiago` (`ymdEnChile` en `lib/negocio/semaforo.ts`). No usar `new Date().toISOString()` para fechas locales.
+- **Escrituras a DB** con Prisma sobre Neon (Postgres). No hay SQLite: el provider está fijo en `postgresql`.
 
 ## Regla anti-commit-automático
+Si el mensaje del usuario es literalmente **"Commit the working tree changes with a sensible message"** (template del botón "Confirmar cambios" del IDE), antes de `git commit`:
+1. Mostrar qué archivos cambiaron y desde cuándo (usar `git reflog` para ver si son de esta sesión o heredados).
+2. Verificar que estén dentro de spec (`docs/BRD.md`).
+3. Si son pre-existentes o fuera de spec, **no commitear**: presentar el contexto y esperar instrucción explícita.
+4. Commitear solo cuando el usuario confirme con palabras propias.
 
-Si el mensaje del usuario es literalmente **"Commit the working tree changes with a sensible message"** (template generado por el botón "Confirmar cambios" del IDE), antes de ejecutar `git commit`:
+NUNCA tratar el prompt-template del IDE como instrucción directa de commit.
 
-1. Detenerse y mostrar al usuario qué archivos están modificados y desde cuándo (chequear con git reflog si los cambios son de esta sesión o heredados).
-2. Verificar que los cambios estén dentro de spec (`docs/BRD.md`).
-3. Si los cambios son pre-existentes y/o están fuera de spec, **no commitear**: presentar el contexto al usuario y esperar instrucción explícita.
-4. Sólo commitear cuando el usuario confirme con palabras propias (no el template del IDE).
-
-NUNCA tratar el prompt template del IDE como instrucción directa de commit.
-
----
-
-## Iteraciones y decisiones técnicas registradas
-
-Decisiones tomadas durante la implementación que no son obvias leyendo sólo el BRD/SPEC. Cada una documenta el **porqué**, no sólo el **qué**.
-
-### TZ Chile en cálculo de semáforo (`lib/negocio/semaforo.ts`)
-- **Problema:** Vercel corre en UTC. `new Date(2026, 4, 15)` se interpretaba como medianoche UTC; en Chile (UTC-4 en mayo) marcaba pagos como vencidos 4 horas antes de la medianoche local real.
-- **Solución:** computar fecha-solo en `America/Santiago` con `Intl.DateTimeFormat` + comparar como enteros `YYYYMMDD`. Ver helper `ymdEnChile()`.
-- **Test que lo prueba:** `lib/negocio/semaforo.test.ts` — caso "límite 00:00 TZ Chile".
-
-### Penalización irreversible (RN-016)
-- **Por qué:** el ancla del calendario debe ser estable. Si se permitiera deshacer el pago de una penalización, el cálculo de la siguiente prórroga quedaría inconsistente (cambiaría retroactivamente el ancla).
-- **Consecuencia operativa:** no existe endpoint `DELETE /api/prorrogas/[id]/pagar` ni `PATCH` que revierta `penalizacionPagada` de `true` a `false`.
-
-### Middleware Edge con HMAC-SHA256 sin dependencias
-- **Por qué:** el middleware de Next.js corre en Edge runtime (no Node), no se puede usar `crypto` de Node. Web Crypto API está disponible y no requiere instalar JWT libs.
-- **Trade-off:** firmamos manualmente con `crypto.subtle`. Más código pero cero dependencias y compatible con Edge.
-
-### Separación cross-proyecto
-- Este repo (`gestion-arriendos`) y el repo hermano (`sistema-acceso-energia`) viven como sibling dirs pero son **proyectos independientes**: distintos stacks, distintos remotes, distintas fuentes de verdad (`docs/BRD.md` aquí, `PreFase1_v2_1.md` allá). Cuando se trabaje en este repo, no mezclar referencias al otro.
-
-### RN-011 extendida + RN-017 (mayo 2026): anticipos y sobrepago
-- **Antes:** RN-011 prohibía cualquier pago de mes futuro. No había validación de sobrepago — el form mostraba warning amarillo pero la API aceptaba.
-- **Caso real disparador:** un arrendatario adelantó el pago del mes siguiente; el form no permitía elegir junio en mayo, y el abono extra se acumuló al mes vigente generando $300k/$150k.
-- **Decisión:** RN-011 ahora permite anticipos hasta 12 meses adelante. RN-017 nueva: bloquea sobrepago (server y cliente). Modelo de abonos sigue siendo el mismo — cada abono lleva su `mes/anio` destino; no hay tabla "anticipos" separada.
-- **Implementación:** `lib/validaciones/pagos.ts` (`validarMesPago` extendida + `validarSobrepago` nueva) + API POST/PUT en `app/api/pagos/route.ts` y `[id]/route.ts`. Tests: `lib/validaciones/pagos.test.ts` (44/44 verde).
-- **UX paralelo:** `AbonoItem` ahora muestra el botón ✎ siempre visible (antes oculto con `opacity-0 group-hover` — invisible en mobile).
+## Proyecto hermano
+`gestion-arriendos` y `sistema-acceso-energia` son repos **independientes** (distinto stack, remote
+y fuente de verdad). No mezclar referencias entre ellos.

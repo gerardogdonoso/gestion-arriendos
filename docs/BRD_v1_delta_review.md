@@ -8,6 +8,11 @@
 **Propósito:** Documentar solo el delta entre el análisis original y lo que produciría la skill actualizada. No reemplaza ni modifica el BRD original.
 
 > ⚠️ Este documento es de auditoría retroactiva. No es un BRD nuevo. No modifica ni invalida `BRD.md`.
+>
+> 📌 **Snapshot histórico (mayo 2026).** Refleja el BRD **v1.0** (RN-001..RN-014). El proyecto
+> evolucionó: hoy el negocio va de **RN-001 a RN-018** (ver `docs/BRD.md` §5) y hay
+> comportamientos nuevos en `docs/decisiones_negocio.md`. Su afirmación de "14 reglas inamovibles,
+> ni en v2" es de esa foto, no del estado actual. No usar este delta como estado vigente.
 
 ---
 

@@ -1,6 +1,6 @@
 # Decisiones de negocio — comportamientos INTENCIONALES
 
-**Última actualización:** 2026-07-19
+**Última actualización:** 2026-07-21
 **Fuente de verdad:** `docs/BRD.md` · complementa reglas RN con el criterio del dueño.
 
 > **Para auditorías (humanas o de agentes):** los comportamientos de este documento
@@ -114,6 +114,36 @@ mes haría falta una secuencia rebuscada que no ocurre en la operación real. Qu
 
 ---
 
-*Este documento nació de una auditoría orquestada (2026-07-19). Varios de estos puntos
-fueron marcados como "bug" por la auditoría y el dueño los confirmó como intencionales. Se
-escriben aquí para no volver a pagar ese análisis ni re-marcarlos.*
+## D-07 · La fecha de entrada se puede EDITAR, solo para corregir un error de registro
+
+**Qué hace:** el PUT de arrendatario y el formulario de edición permiten cambiar `fechaEntrada`
+(con una advertencia visible), y hay lógica dedicada para retroceder la fecha y recalcular los
+meses impagos.
+
+**Por qué es intencional:** `RN-002` la llamaba "inmutable", pero en la operación real se
+necesita corregir un registro mal hecho (mismo espíritu que corregir un tipeo de monto, ver
+[[decisiones-negocio#D-05]]). El dueño lo confirmó (2026-07-21): editable **solo para corregir**,
+no para "correr" la historia por conveniencia. `RN-002` se ablandó en el BRD para reflejarlo.
+
+**Dónde:** `app/api/arrendatarios/[id]/route.ts:293`; `components/arrendatarios/EditarDatosPagoForm.tsx:294-304`.
+
+---
+
+## D-08 · El cupo de abonos es DINÁMICO (crece con los meses debidos)
+
+**Qué hace:** el tope para acumular abonos sin confirmar no es un mes, sino
+`monto × max(1, mesesImpagos)`. Si alguien debe 3 meses, el sistema acepta abonos por hasta 3×
+el arriendo antes de rechazar.
+
+**Por qué es intencional:** si una persona debe varios meses, tiene que poder abonar hasta
+ponerse al día con todos. El dueño lo confirmó (2026-07-21). Calza con el pago FIFO multi-mes
+de `pagos-mensuales`. El BRD y el SPEC decían "tope = un mes"; se corrigieron.
+
+**Dónde:** `app/api/abonos/route.ts:57`; `app/api/abonos/[id]/route.ts:49`. Regla `RN-017`.
+
+---
+
+*Este documento nació de una auditoría orquestada (2026-07-19) y creció con la auditoría de
+documentación (2026-07-21). Varios de estos puntos fueron marcados como "bug" por una auditoría
+y el dueño los confirmó como intencionales. Se escriben aquí para no volver a pagar ese análisis
+ni re-marcarlos.*

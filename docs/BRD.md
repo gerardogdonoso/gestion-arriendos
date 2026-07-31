@@ -65,7 +65,7 @@
 
 - `[PR-ALT-001]` Abono parcial: registra monto + fecha de cada abono, acumula hasta completar
 - `[PR-ALT-002]` Prórroga temporal: alerta vuelve a fecha original el mes siguiente
-- `[PR-ALT-003]` Prórroga permanente: nueva fecha estable + penalización calculada desde fecha de entrada original
+- `[PR-ALT-003]` Prórroga permanente: nueva fecha estable + penalización por los días de deferimiento respecto al vencimiento vigente (RN-004)
 - `[PR-ALT-004]` Cambio de habitación: todos los datos viajan con el arrendatario, administrador define nuevo monto
 
 ---
@@ -73,15 +73,15 @@
 ## §5. Reglas de negocio
 
 - `[RN-001]` Una habitación solo puede tener un arrendatario activo a la vez
-- `[RN-002]` La fecha de entrada original no se modifica bajo ninguna circunstancia, ni con prórroga temporal ni permanente
+- `[RN-002]` La fecha de entrada original no cambia por prórrogas (ni temporal ni permanente). **Sí** puede editarse manualmente **solo para corregir un error de registro** (con advertencia en la UI), no como cambio de rutina. Ver `docs/decisiones_negocio.md` D-07.
 - `[RN-003]` La fecha de salida se calcula siempre desde la fecha de entrada original
 - `[RN-004]` Penalización por prórroga permanente: `monto mensual ÷ 30 × díasDeAtraso`. La implementación, signaturas y casos de borde están en `SPEC.md` §5.2 — **fuente única**. Resumen ejecutivo:
-  - **Días de atraso** = `max(0, nuevaFechaPago − proximaFechaEsperada)` calculado desde el ancla del calendario.
+  - **Días de atraso (deferimiento)** = `max(0, nuevaFechaPago − vencimientoDelCicloActual)`, donde el vencimiento vigente es el día-ancla proyectado al mes de hoy (`anclaEnMesDe(ancla, hoy)` en el código). **No** son días desde la fecha de entrada.
   - **Ancla** = `nuevaFechaPago` de la última prórroga permanente con `penalizacionPagada = true`; si no existe ninguna, se deriva de `fechaEntrada` + `fechaPagoOrig` (primer vencimiento ≥ entrada).
   - Las prórrogas **temporales** no afectan el ancla.
   - Una vez existe al menos una prórroga permanente pagada, `fechaEntrada` pasa a ser sólo dato histórico (el ancla la reemplaza).
   - Si días de atraso ≤ 0, multa = $0.
-  - Tests verdes que documentan los escenarios: `lib/negocio/penalizacion.test.ts` (16 tests).
+  - Tests que documentan los escenarios: `lib/negocio/penalizacion.test.ts` (el conteo se obtiene con `npm test`, no se fija aquí).
 - `[RN-005]` La penalización aplica solo al registrar prórroga permanente, no en temporal
 - `[RN-006]` Penalización y pago mensual son registros independientes — la deuda no bloquea ni incrementa el pago mensual
 - `[RN-007]` El historial de pagos pertenece al arrendatario — viaja con él si cambia de habitación
@@ -94,7 +94,7 @@
 - `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan.
 - `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
-- `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > monto`. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`.
+- `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > cupo`, donde el **cupo es dinámico** = `monto × max(1, mesesImpagos)` — crece con los meses debidos para permitir ponerse al día con varios meses a la vez. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`. Ver `docs/decisiones_negocio.md` D-08.
 - `[RN-018]` **Modelo de ciclo**: los abonos se acumulan hasta cubrir el monto mensual → el admin confirma el mes (crea un `PagoMensual`) → el ciclo se reinicia. `abonosDelCiclo` solo cuenta abonos registrados después del último `PagoMensual.confirmadoEn`. Si no hay ningún `PagoMensual`, todos los abonos son del ciclo. La confirmación del mes es **siempre manual** — el admin decide cuándo cerrar el ciclo.
 
 ---
@@ -106,7 +106,7 @@
 - `[DA-001]` Nombre completo
 - `[DA-002]` Número de teléfono (WhatsApp)
 - `[DA-003]` Número de habitación asignada
-- `[DA-004]` Fecha de entrada original (inmutable)
+- `[DA-004]` Fecha de entrada original (editable solo para corregir un error de registro — RN-002)
 - `[DA-005]` Fecha de pago vigente (puede cambiar por prórroga permanente)
 - `[DA-006]` Monto mensual acordado (puede cambiar, aplica desde el mes del cambio)
 - `[DA-007]` Estado: activo / dado de baja
@@ -125,13 +125,14 @@
 
 ### Semáforo
 
-- `[DA-010]` **Estado semáforo** — 3 estados deterministas (alineados con `lib/negocio/semaforo.ts`):
+- `[DA-010]` **Estado semáforo** — 4 estados deterministas (alineados con `lib/negocio/semaforo.ts` y `types/index.ts`):
 
   | Color | String en código | Condición exacta |
   |---|---|---|
-  | 🟢 Verde | `"pagado"` | Existe `PagoMensual` confirmado para ese mes (`pagoConfirmado = true`) |
-  | 🟡 Amarillo | `"pendiente"` | No hay `PagoMensual` y `hoyChile < díaDePagoVigente` (aún no vence) |
-  | 🔴 Rojo | `"vencido"` | No hay `PagoMensual` y `hoyChile >= díaDePagoVigente` |
+  | 🟢 Verde | `"pagado"` | Existe `PagoMensual` confirmado para ese mes |
+  | 🟢 Verde | `"al_dia"` | Sin `PagoMensual`, pero faltan **más de 2 días** para el vencimiento |
+  | 🟡 Amarillo | `"pendiente"` | Sin `PagoMensual` y faltan **2 días o menos** para vencer |
+  | 🔴 Rojo | `"vencido"` | Sin `PagoMensual` y ya venció (`hoyChile >= díaDePagoVigente`), o hay deuda histórica |
 
   **Notas para implementadores**:
   - El estado `"parcial"` **no existe** en el código desde v1.1. Fue reemplazado por `"pendiente"`.
@@ -230,17 +231,17 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 - `[CA-001]` **Dado** que es 1 día antes de la fecha de pago de Alexander, **Cuando** el sistema ejecuta las alertas diarias, **Entonces** Alexander y el administrador reciben un mensaje automático con el recordatorio de pago.
   - **Verificación:** correr `GET /api/alertas/cron` con `hoy` simulado a `fechaPagoVig − 1 día`. Inspeccionar logs del cron handler (`app/api/alertas/cron/route.ts`): debe loggear 2 envíos (arrendatario + admin). Si hay `WHATSAPP_TOKEN` configurado, la API de Meta debe responder 200.
 
-- `[CA-002]` **Dado** que Alexander pagó $100.000 de un arriendo de $150.000, **Cuando** el administrador registra el abono, **Entonces** la habitación de Alexander aparece en 🟡 amarillo con el saldo pendiente visible.
-  - **Verificación:** `POST /api/pagos` con `{ monto: 100000, ... }` para Alexander en su mes vigente. Verificar en `GET /api/habitaciones` que su `estadoPago === "parcial"` y `montoPendiente === 50000`. Test cubierto por la lógica de `calcularEstadoPago` (ver `lib/negocio/semaforo.test.ts`).
+- `[CA-002]` **Dado** que Alexander abonó $100.000 de un arriendo de $150.000, **Cuando** el administrador registra el abono, **Entonces** el detalle del arrendatario muestra el progreso $100.000 / $150.000 y el mes queda **sin confirmar**. El semáforo NO usa "parcial": refleja la proximidad al vencimiento (ver DA-010).
+  - **Verificación:** `POST /api/abonos` con `{ monto: 100000, ... }`. En `GET /api/arrendatarios/[id]`, `abonosDisponibles` refleja los $100.000 y no existe `PagoMensual` del mes hasta confirmarlo. El estado sale de `calcularEstadoPago` (ver `lib/negocio/semaforo.test.ts`).
 
 - `[CA-003]` **Dado** que Alexander comunicó que su nueva fecha de pago será permanentemente el día 15 en vez del día 5, **Cuando** el administrador registra prórroga permanente, **Entonces** el sistema calcula la penalización por los 10 días corridos y la registra como deuda separada del pago mensual.
-  - **Verificación:** `POST /api/prorrogas` con `{ tipo: "permanente", nuevaFechaPago: "<día 15>" }`. Confirmar en respuesta que `deudaPenalizacion === monto / 30 × 10`. Tests deterministas: `lib/negocio/penalizacion.test.ts` (16 pasando) incluyen este caso.
+  - **Verificación:** `POST /api/prorrogas` con `{ tipo: "permanente", nuevaFechaPago: "<día 15>" }`. Confirmar en respuesta que `deudaPenalizacion === monto / 30 × 10`. Tests deterministas en `lib/negocio/penalizacion.test.ts` incluyen este caso.
 
 - `[CA-004]` **Dado** que termina el mes sin que se haya registrado pago ni prórroga para una habitación, **Cuando** el sistema detecta la fecha de cierre de mes, **Entonces** el administrador recibe una alerta y la habitación aparece en estado "fecha de pago vencida".
   - **Verificación:** simular `hoy = fechaPagoVig + 1 día` sin pago registrado. Llamar `calcularEstadoPago(...)` debe retornar `"vencido"`. Cron de alertas (`/api/alertas/cron`) debe enviar 1 mensaje al admin. Habitación en `GET /api/habitaciones` aparece con `estadoPago: "vencido"`.
 
 - `[CA-005]` **Dado** que el administrador intenta asignar un arrendatario a la habitación 7 que está ocupada, **Cuando** intenta confirmar la asignación, **Entonces** el sistema bloquea la acción e indica que debe dar de baja al ocupante actual primero.
-  - **Verificación:** `POST /api/arrendatarios` con `{ piso: X, habitacion: 7 }` cuando ya existe un activo allí. Debe retornar HTTP 422 con error que contenga "ocupada" y "RN-001". Validador: `validarHabitacionDisponible` en `lib/validaciones/pagos.ts` (test verde en `lib/validaciones/pagos.test.ts`).
+  - **Verificación:** `POST /api/arrendatarios` con `{ piso: X, habitacion: 7 }` cuando ya existe un activo allí. Debe retornar HTTP 409 con error que contenga "ocupada" y "RN-001". Validador: `validarHabitacionDisponible` en `lib/validaciones/pagos.ts` (test verde en `lib/validaciones/pagos.test.ts`).
 
 - `[CA-006]` **Dado** que el administrador abre el dashboard de recaudación en abril, **Cuando** carga la vista, **Entonces** ve el total recaudado en el año hasta abril y el desglose mensual con lo recaudado y lo pendiente de cada mes.
   - **Verificación:** `GET /api/recaudacion?anio=2026` retorna `{ totalAnual, meses: [{ mes, recaudado, pendiente, porcentaje }] }`. Para `mes=4` con un arrendatario que abonó parcial y otro completo, los totales deben sumar correctamente. Componente `RecaudacionDashboard` consume esta estructura.
