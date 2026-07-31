@@ -11,6 +11,7 @@ import PagarMesButton from "@/components/pagos/PagarMesButton";
 import PagosConfirmadosLista from "@/components/pagos/PagosConfirmadosLista";
 import CambioHabitacionButton from "@/components/arrendatarios/CambioHabitacionButton";
 import PagarPenalizacionButton from "@/components/prorrogas/PagarPenalizacionButton";
+import { PISOS } from "@/lib/negocio/habitaciones";
 import {
   obtenerFechaAncla,
   calcularDiasPenalizacion,
@@ -132,8 +133,6 @@ export default async function ArrendatarioDetallePage({
   const tienePermanentePagada = arrendatario.prorrogas.some(
     (p) => p.tipo === "permanente" && p.penalizacionPagada
   );
-
-  const PISOS = [{ piso: 1, total: 18 }, { piso: 2, total: 5 }];
 
   const ocupadas = await prisma.arrendatario.findMany({
     where: { estado: "activo", id: { not: arrendatario.id } },

@@ -4,12 +4,8 @@
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
+import { PISOS } from "@/lib/negocio/habitaciones";
 import type { EstadoPago } from "@/types";
-
-const PISOS = [
-  { piso: 1, total: 18 },
-  { piso: 2, total: 5 },
-];
 
 type HabitacionVista = {
   piso: number;

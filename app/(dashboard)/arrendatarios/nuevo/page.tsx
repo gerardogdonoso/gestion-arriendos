@@ -3,12 +3,8 @@
 
 import { prisma } from "@/lib/db";
 import ArrendatarioForm from "@/components/arrendatarios/ArrendatarioForm";
+import { PISOS } from "@/lib/negocio/habitaciones";
 import Link from "next/link";
-
-const PISOS = [
-  { piso: 1, total: 18 },
-  { piso: 2, total: 5 },
-];
 
 async function getHabitacionesLibres(): Promise<{ piso: number; habitacion: number }[]> {
   const ocupadas = await prisma.arrendatario.findMany({
