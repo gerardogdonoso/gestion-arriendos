@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/tools/docs-gate.py\" --root \"${CLAUDE_PROJECT_DIR}\"",
+            "timeout": 60,
+            "statusMessage": "Verificando sincronía de la suite"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/tools/docs-gate.py\" --root \"${CLAUDE_PROJECT_DIR}\" --mode session",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
