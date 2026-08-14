@@ -2,6 +2,19 @@
 > Rol: memoria (qué se hizo, qué quedó pendiente y cómo verificarlo).
 > NUNCA el lugar donde viven las reglas — las reglas se promueven a CLAUDE.md.
 
+## 2026-08-13 — Limpieza de Yamillet/jamilet + contador de ocupación
+- Hecho: se borraron **todos** los registros de dinero de Yamillet/jamilet (fichas duplicadas,
+  `PagoMensual` y `Abono`) porque un reingreso con `fechaEntrada` de principios de año disparó el
+  backfill (D-01) y duplicó su historial, inflando la recaudación. Verificado: 0 fichas, 0 pagos y
+  0 abonos huérfanos. Benjamín (#24) coincide por nombre pero **no** es ella: no se tocó.
+  Además, contador "X de N ocupadas · M libres" en la pantalla principal (commit 4e650ec, deploy Ready).
+- Aprendido (candidato a regla): reingresar a alguien que ya estuvo debe hacerse con
+  `fechaEntrada` del **mes en curso**; una fecha pasada re-dispara el backfill y vuelve a inflar la plata.
+- Pendiente: reingresar a Yamillet en 1-4 con entrada de este mes; botón que borre **solo** los
+  registros contables de una persona (sin darla de baja ni borrar la ficha).
+- Nota: el respaldo previo al borrado quedó en una ruta temporal fuera del repo (contiene datos
+  personales, por eso no se versiona) y **no es permanente**.
+
 ## 2026-08-03 — Suite de disciplina (crea-suite, nivel MINI-adaptado)
 - Hecho: montada la capa de disciplina (ledgers, TASKS, PROJECT-PROFILE, AGENTS, este
   handoff, SUITE-STATE, `docs/catalogo-reglas.md`) + puertas automáticas (`tools/` + hooks).
