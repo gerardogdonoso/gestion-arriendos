@@ -98,8 +98,25 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
 export default async function HabitacionGrid() {
   const pisos = await getHabitaciones();
 
+  // Ocupación total: se deriva de la misma grilla, sin consultas extra.
+  const totalHabitaciones = pisos.reduce((s, p) => s + p.habitaciones.length, 0);
+  const ocupadas = pisos.reduce(
+    (s, p) => s + p.habitaciones.filter((h) => h.estado === "activo").length,
+    0
+  );
+
   return (
     <div className="space-y-6">
+      {/* Ocupación */}
+      <div className="flex items-baseline gap-2 text-sm">
+        <span className="font-semibold text-gray-900">
+          {ocupadas} de {totalHabitaciones} ocupadas
+        </span>
+        <span className="text-gray-500">
+          · {totalHabitaciones - ocupadas} libres
+        </span>
+      </div>
+
       {/* Leyenda */}
       <div className="flex flex-wrap gap-4 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
