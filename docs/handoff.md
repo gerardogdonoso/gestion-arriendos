@@ -2,7 +2,7 @@
 > Rol: memoria (qué se hizo, qué quedó pendiente y cómo verificarlo).
 > NUNCA el lugar donde viven las reglas — las reglas se promueven a CLAUDE.md.
 
-## 2026-08-13 — Limpieza de Yamillet/jamilet + contador de ocupación
+## 2026-09-07 — Limpieza de Yamillet/jamilet + contador de ocupación
 - Hecho: se borraron **todos** los registros de dinero de Yamillet/jamilet (fichas duplicadas,
   `PagoMensual` y `Abono`) porque un reingreso con `fechaEntrada` de principios de año disparó el
   backfill (D-01) y duplicó su historial, inflando la recaudación. Verificado: 0 fichas, 0 pagos y

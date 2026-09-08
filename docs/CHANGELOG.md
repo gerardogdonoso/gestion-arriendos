@@ -1,7 +1,12 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
-## 2026-08-13 — Contador de habitaciones ocupadas  [DEPLOY]
+## 2026-09-07 — Los días vencidos ya no vuelven a cero al cambiar el mes (B-003)  [DEPLOY]
+- Qué: el contador de días vencidos se ancla en el vencimiento del PRIMER mes impago, no en el del mes en curso ni en el impago más reciente. `ultimoMesConDeuda` pasa a ser `primerMesConDeuda`.
+- Por qué: Daniel debía agosto; el 3-sep marcaba 30 días vencidos y el 4-sep (su día de pago) volvió a cero.
+- Verificado: 68/68 tests (4 nuevos de regresión), `npx tsc --noEmit` OK. Daniel pasa de "3d venc" a "34d venc".
+
+## 2026-09-07 — Contador de habitaciones ocupadas  [DEPLOY]
 - Qué: la pantalla principal muestra "X de N ocupadas · M libres" arriba de la leyenda. N sale de `lib/negocio/habitaciones.ts`; X cuenta las habitaciones con arrendatario activo.
 - Por qué: pedido del dueño (dato de ocupación a la vista, sin entrar a contar cuadritos).
 - Verificado: 64/64 tests, `npx tsc --noEmit` OK; se deriva de la grilla ya cargada, sin consultas nuevas a la base (commit 4e650ec).

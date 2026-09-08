@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda, contarMesesImpagos } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, primerMesConDeuda, contarMesesImpagos } from "@/lib/negocio/semaforo";
 import { abonosDelCiclo } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
@@ -75,11 +75,11 @@ export default async function ArrendatarioDetallePage({
     deudaVencida
   );
 
-  const ultimoDeuda = mesActualPagado
+  const primerDeuda = mesActualPagado
     ? null
-    : ultimoMesConDeuda(arrendatario.pagosMensuales, arrendatario.fechaEntrada, mesActual, anioActual);
+    : primerMesConDeuda(arrendatario.pagosMensuales, arrendatario.fechaEntrada, mesActual, anioActual);
 
-  const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado, ultimoDeuda);
+  const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado, primerDeuda);
 
   // Crédito del ciclo actual: abonos desde la última confirmación de mes.
   const abonosCiclo = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales);

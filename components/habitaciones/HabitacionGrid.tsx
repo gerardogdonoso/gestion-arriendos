@@ -3,7 +3,7 @@
 
 import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
-import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, ultimoMesConDeuda } from "@/lib/negocio/semaforo";
+import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, primerMesConDeuda } from "@/lib/negocio/semaforo";
 import { PISOS } from "@/lib/negocio/habitaciones";
 import type { EstadoPago } from "@/types";
 
@@ -63,9 +63,9 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
         anioActual
       );
 
-      const ultimoDeuda = mesActualPagado
+      const primerDeuda = mesActualPagado
         ? null
-        : ultimoMesConDeuda(arrendatario.pagosMensuales, arrendatario.fechaEntrada, mesActual, anioActual);
+        : primerMesConDeuda(arrendatario.pagosMensuales, arrendatario.fechaEntrada, mesActual, anioActual);
 
       return {
         piso,
@@ -82,7 +82,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             mesActualPagado,
             deudaVencida
           ),
-          diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, ultimoDeuda),
+          diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, primerDeuda),
           // Una prórroga permanente pendiente siempre cuenta; una temporal del mes
           // actual solo si ese mes aún no está pagado (si ya pagó, es irrelevante).
           tieneProrroga: arrendatario.prorrogas.some(
