@@ -1,6 +1,6 @@
 # Decisiones de negocio — comportamientos INTENCIONALES
 
-**Última actualización:** 2026-07-21
+**Última actualización:** 2026-09-29
 **Fuente de verdad:** `docs/BRD.md` · complementa reglas RN con el criterio del dueño.
 
 > **Para auditorías (humanas o de agentes):** los comportamientos de este documento
@@ -61,27 +61,36 @@ adeudaba. Lo que no alcanzó a pagar simplemente no se cobra: se fue.
 
 ---
 
-## D-04 · Recaudación de una baja: cuenta lo recibido, no cambia según el día del clic
+## D-04 · Recaudación de una baja: lo que pagó cuenta, lo que no pagó no se espera
 
 **Qué hace:** en el dashboard de recaudación, para un arrendatario de baja:
 - Un mes ya confirmado (`PagoMensual`) **siempre cuenta**, aunque esté de baja: es plata
   recibida y no puede desaparecer del histórico.
 - El mes de cierre de la baja vale **lo realmente recibido** (el cierre de D-03), no el monto
   teórico: si cerró en 80.000, lo esperado de ese mes baja a 80.000 (pendiente 0).
-- Un mes **sin pago**, del **mes de salida en adelante**, **no se espera** (se fue).
+- **Todo mes sin pago no se espera**, sea anterior o posterior a la salida: se da de baja a
+  quien dejó de pagar y esa plata no va a volver. Sale de "falta por recaudar" y del porcentaje
+  de ese mes, aunque el mes ya haya pasado.
 
-**Por qué es "por mes" y no por fecha exacta:** el mes de salida se decide comparando el
-**mes** de la baja, **no el timestamp exacto** del clic. Antes se comparaba la fecha de salida
-contra el fin de mes, y eso hacía que dar de baja el **último día del mes** dejara la deuda de
-ese mes como esperada, mientras que darla cualquier otro día la borraba. El día en que se
-presiona "dar de baja" **no debe cambiar** la contabilidad. (Corregido 2026-07-19.)
+**Por qué:** decisión del dueño (2026-09-29), a partir de Daniel: pagó enero-julio, no pagó
+agosto ni septiembre y se dio de baja el 18-sep. Septiembre ya no se esperaba (mes de la baja),
+pero agosto seguía en "falta pagar" (150.000, 94%) para siempre, aunque ese cobro no iba a
+llegar. Hasta esa fecha la regla era "sin pago, del mes de salida en adelante": los meses
+impagos **anteriores** a la baja seguían esperándose como deuda real. La regla nueva coincide
+con D-03: lo que no alcanzó a pagar simplemente no se cobra. (Bug B-004.)
 
-**`fechaBaja` congela el histórico:** la fecha real de salida se guarda una sola vez y no se
-mueve al editar otros datos. Así, corregir el teléfono de una baja meses después no revive
-deuda de meses ya cerrados. `updatedAt` es solo respaldo para bajas antiguas sin `fechaBaja`.
+**El cálculo ya no mira la fecha de la baja.** Como todo mes sin pago de una baja se excluye,
+la fecha de salida no interviene: el día en que se presiona "dar de baja" no cambia la
+contabilidad (B-001, 2026-07-19) y editar una baja meses después no puede revivir deuda.
+`fechaBaja` se sigue guardando una sola vez al dar de baja (es la fecha real de salida), pero
+ningún cálculo de recaudación la lee.
+
+**Lo que NO cambia:** la deuda de los arrendatarios **activos** (sigue esperándose) y los meses
+con `PagoMensual` de una baja (siguen contando enteros).
 
 **Dónde:** `lib/negocio/recaudacion.ts:computarRecaudacion` · tests en
-`lib/negocio/recaudacion.test.ts` · fija `fechaBaja` en `arrendatarios/[id]/route.ts:301-306`.
+`lib/negocio/recaudacion.test.ts` (caso Daniel) · `fechaBaja` la fija
+`arrendatarios/[id]/route.ts:301-306`.
 
 ---
 

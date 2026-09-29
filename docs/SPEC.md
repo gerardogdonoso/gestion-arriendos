@@ -767,7 +767,8 @@ Marca la penalización de una prórroga permanente como pagada. Irreversible.
 //    - Un mes ya confirmado (con PagoMensual) siempre cuenta, aunque esté de baja.
 //    - Un mes cerrado de una baja vale lo REALMENTE recibido (cierre por lo
 //      abonado), no el monto teórico.
-//    - Un mes SIN pago, del mes de salida en adelante, no se espera (se fue).
+//    - Un mes SIN pago de una baja no se espera, sea anterior o posterior a su salida
+//      (se dio de baja a quien dejó de pagar: esa plata no vuelve).
 ```
 
 ---
@@ -942,10 +943,10 @@ computarRecaudacion(
 // Reglas de baja (tests en lib/negocio/recaudacion.test.ts):
 // - Un mes ya confirmado (PagoMensual) siempre cuenta, aun estando de baja.
 // - Un mes cerrado de una baja vale lo REALMENTE recibido (cierre por lo abonado).
-// - Un mes SIN pago, del mes de salida en adelante, no se espera. La comparación
-//   es por MES (no por el día exacto de la baja), para que el día del clic en
-//   "dar de baja" no altere la contabilidad. Usa fechaBaja; updatedAt es el
-//   respaldo para bajas antiguas registradas antes de que existiera fechaBaja.
+// - Un mes SIN pago de una baja no se espera, sea anterior o posterior a su salida:
+//   se dio de baja a quien dejó de pagar y esa plata no vuelve (B-004). El cálculo no
+//   mira la fecha de la baja (ni fechaBaja ni updatedAt), así el día del clic en
+//   "dar de baja" no altera la contabilidad (B-001).
 ```
 
 ---

@@ -48,21 +48,20 @@ export type ArrendatarioRecaudacion = {
   estado: string;
   fechaEntrada: Date;
   fechaPagoVig: number;
-  /** Fecha real de salida. Si es null (bajas antiguas), se cae a updatedAt. */
-  fechaBaja: Date | null;
-  updatedAt: Date;
   pagosMensuales: Array<{ mes: number; monto: number }>;
 };
 
 /**
  * Cálculo puro de recaudación (sin DB).
  *
- * Reglas de baja:
+ * Reglas de baja (docs/decisiones_negocio.md D-04):
  * - Un mes YA CERRADO (con PagoMensual) siempre cuenta, aunque el arrendatario
  *   esté de baja: es plata realmente recibida y no puede desaparecer del histórico.
  * - Un mes cerrado de una baja vale lo REALMENTE recibido, no el monto teórico:
  *   si abonó 80.000 de 150.000 y se fue, lo esperado baja a 80.000 (pendiente 0).
- * - Los meses SIN pago posteriores a su salida no se esperan (se excluyen).
+ * - Un mes SIN pago de una baja NO se espera, sea anterior o posterior a su salida:
+ *   se da de baja a quien dejó de pagar y esa plata no va a volver. Por eso el
+ *   cálculo no mira la fecha de la baja.
  */
 export function computarRecaudacion(
   arrendatarios: ArrendatarioRecaudacion[],
@@ -87,20 +86,13 @@ export function computarRecaudacion(
       const pagoMes = arr.pagosMensuales.find((p) => p.mes === mes);
       const pagado = !!pagoMes;
       const montoMes = pagoMes?.monto ?? arr.monto;
-      const esBaja = arr.estado === "baja";
 
-      // Baja sin pago en el mes de salida o posterior → no se espera (se fue).
-      // Se compara por MES, no por el timestamp exacto: comparar la fecha de
-      // salida contra el fin de mes hacía que irse el ÚLTIMO día del mes dejara
-      // la deuda de ese mes como esperada, mientras que irse cualquier otro día
-      // la borraba. El día en que se hace clic en "dar de baja" no debe cambiar
-      // la contabilidad. updatedAt es solo respaldo para bajas antiguas sin fechaBaja.
-      const salida = new Date(arr.fechaBaja ?? arr.updatedAt);
-      const salidaAnio = salida.getFullYear();
-      const salidaMes = salida.getMonth() + 1;
-      const mesEsDeSalidaOPosterior =
-        anio > salidaAnio || (anio === salidaAnio && mes >= salidaMes);
-      if (esBaja && !pagado && mesEsDeSalidaOPosterior) continue;
+      // Baja sin pago en el mes → no se espera, sea cual sea el mes. Se da de baja
+      // a quien dejó de pagar y esa plata no va a volver: seguir esperándola dejaba
+      // "falta por recaudar" para siempre (B-004: Daniel, agosto-2026, con la baja
+      // en septiembre). Al no depender de la fecha de la baja, el día del clic en
+      // "dar de baja" tampoco altera la contabilidad (B-001).
+      if (arr.estado === "baja" && !pagado) continue;
 
       // Mes ya confirmado: lo esperado es lo que se acordó ESE mes (la foto que
       // guarda PagoMensual), no el monto actual del arrendatario. RN-008: al

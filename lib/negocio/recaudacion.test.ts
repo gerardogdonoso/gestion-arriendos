@@ -1,5 +1,5 @@
 // Tests de recaudación — DA-014, DA-015, DA-016
-// Foco: qué pasa con una BAJA que se fue con abono parcial.
+// Foco: qué pasa con una BAJA: la que se fue con abono parcial y la que se fue debiendo meses.
 
 import { describe, expect, it } from "vitest";
 import { computarRecaudacion, type ArrendatarioRecaudacion } from "./recaudacion";
@@ -16,8 +16,6 @@ function base(over: Partial<ArrendatarioRecaudacion> = {}): ArrendatarioRecaudac
     estado: "activo",
     fechaEntrada: new Date(2026, 0, 3, 12, 0, 0),
     fechaPagoVig: 3,
-    fechaBaja: new Date(2026, 6, 17, 12, 0, 0), // se fue el 17-jul
-    updatedAt: new Date(2026, 6, 17, 12, 0, 0),
     pagosMensuales: [],
     ...over,
   };
@@ -59,13 +57,15 @@ describe("computarRecaudacion — baja con abono parcial", () => {
     expect(ago.detalle).toHaveLength(0);
   });
 
-  it("un mes anterior que quedó debiendo SÍ se sigue esperando", () => {
-    // Se fue en julio debiendo junio (sin pago): junio sigue como deuda real.
+  it("un mes anterior que quedó debiendo YA NO se espera: se fue y esa plata no vuelve", () => {
+    // Se fue en julio debiendo junio (sin pago). Antes junio seguía como deuda esperada;
+    // el dueño decidió (29-sep-2026, caso Daniel) que dar de baja lo saca de lo esperado.
     const arr = base({ estado: "baja", pagosMensuales: [{ mes: 7, monto: 80_000 }] });
     const jun = mesDe(computarRecaudacion([arr], 2026, HOY), 6);
 
     expect(jun.recaudado).toBe(0);
-    expect(jun.pendiente).toBe(150_000);
+    expect(jun.pendiente).toBe(0);
+    expect(jun.detalle).toHaveLength(0);
   });
 });
 
@@ -101,51 +101,81 @@ describe("computarRecaudacion — caso Marco: al día y se le sube el arriendo",
   });
 });
 
-describe("computarRecaudacion — el día de la baja no cambia la contabilidad", () => {
-  it("irse el ÚLTIMO día del mes trata el mes igual que irse a mitad de mes", () => {
-    // Bug: al comparar el timestamp exacto de salida contra el fin de mes,
-    // irse el último día (a mediodía) dejaba la deuda de ese mes como esperada,
-    // mientras que irse cualquier otro día la borraba. Debe dar lo mismo.
-    const jun15 = base({ estado: "baja", fechaBaja: new Date(2026, 5, 15, 12, 0, 0), pagosMensuales: [] });
-    const jun30 = base({ estado: "baja", fechaBaja: new Date(2026, 5, 30, 12, 0, 0), pagosMensuales: [] });
+describe("computarRecaudacion — una baja no deja deuda esperada (caso Daniel, sep-2026)", () => {
+  // Daniel entró el 4-ene, pagó enero-julio, no pagó agosto ni septiembre y se dio de
+  // baja el 18-sep. Agosto seguía apareciendo con 150.000 "por recaudar" (B-004).
+  const HOY_SEP = new Date(2026, 8, 29, 12, 0, 0); // 29-sep-2026
+  const ENE_JUL = [1, 2, 3, 4, 5, 6, 7].map((mes) => ({ mes, monto: 150_000 }));
+  const ENE_SEP = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((mes) => ({ mes, monto: 150_000 }));
 
-    const j15 = mesDe(computarRecaudacion([jun15], 2026, HOY), 6); // HOY = 19-jul
-    const j30 = mesDe(computarRecaudacion([jun30], 2026, HOY), 6);
-
-    expect(j30.pendiente).toBe(j15.pendiente);
-    expect(j30.pendiente).toBe(0); // se fue: el mes de salida no se espera
-    expect(j30.detalle).toHaveLength(0);
-  });
-});
-
-describe("computarRecaudacion — fechaBaja congela el histórico", () => {
-  it("editar una baja meses después NO revive deuda de meses ya cerrados", () => {
-    // Se fue el 17-jul. En octubre se corrige su teléfono → updatedAt salta a octubre.
-    // Con fechaBaja fija, agosto y septiembre siguen sin esperarse.
-    // (Antes, con updatedAt, reaparecían $150.000 por mes de deuda fantasma.)
-    const arr = base({
+  const daniel = () =>
+    base({
+      id: 20,
+      nombre: "Daniel",
+      habitacion: 15,
       estado: "baja",
-      fechaBaja: new Date(2026, 6, 17, 12, 0, 0),
-      updatedAt: new Date(2026, 9, 5, 12, 0, 0), // edición en octubre
-      pagosMensuales: [{ mes: 7, monto: 80_000 }],
+      fechaEntrada: new Date(2026, 0, 4, 12, 0, 0),
+      fechaPagoVig: 4,
+      pagosMensuales: ENE_JUL,
     });
-    const r = computarRecaudacion([arr], 2026, new Date(2026, 10, 1, 12, 0, 0)); // nov
+  const alDia = () =>
+    base({
+      id: 2,
+      nombre: "Al día",
+      habitacion: 5,
+      fechaEntrada: new Date(2026, 0, 4, 12, 0, 0),
+      pagosMensuales: ENE_SEP,
+    });
 
-    expect(mesDe(r, 8).pendiente).toBe(0);
-    expect(mesDe(r, 9).pendiente).toBe(0);
-    expect(mesDe(r, 7).recaudado).toBe(80_000); // el cierre de julio se mantiene
+  it("los meses que no pagó (agosto y septiembre) no se esperan: falta por recaudar 0 y 100%", () => {
+    const r = computarRecaudacion([daniel(), alDia()], 2026, HOY_SEP);
+
+    for (const mes of [8, 9]) {
+      const m = mesDe(r, mes);
+      expect(m.pendiente).toBe(0);
+      expect(m.porcentaje).toBe(100);
+      expect(m.detalle.map((d) => d.arrendatarioId)).toEqual([2]); // Daniel no aparece
+    }
   });
 
-  it("baja antigua sin fechaBaja: cae a updatedAt (comportamiento previo)", () => {
-    const arr = base({
-      estado: "baja",
-      fechaBaja: null,
-      updatedAt: new Date(2026, 6, 17, 12, 0, 0),
-      pagosMensuales: [{ mes: 7, monto: 80_000 }],
-    });
-    const r = computarRecaudacion([arr], 2026, new Date(2026, 8, 10, 12, 0, 0)); // sep
+  it("lo que sí pagó (enero-julio) sigue contando entero en el histórico", () => {
+    const r = computarRecaudacion([daniel()], 2026, HOY_SEP);
 
-    expect(mesDe(r, 8).pendiente).toBe(0);
+    for (const mes of [1, 2, 3, 4, 5, 6, 7]) {
+      expect(mesDe(r, mes).recaudado).toBe(150_000);
+      expect(mesDe(r, mes).pendiente).toBe(0);
+    }
+    expect(r.totalAnual).toBe(7 * 150_000);
+  });
+
+  it("solo se va la baja: un activo que también debe agosto SIGUE esperándose", () => {
+    const debeAgosto = base({
+      id: 3,
+      nombre: "Debe agosto",
+      habitacion: 6,
+      fechaEntrada: new Date(2026, 0, 4, 12, 0, 0),
+      pagosMensuales: ENE_JUL,
+    });
+    const ago = mesDe(computarRecaudacion([daniel(), debeAgosto], 2026, HOY_SEP), 8);
+
+    expect(ago.pendiente).toBe(150_000);
+    expect(ago.detalle.map((d) => d.arrendatarioId)).toEqual([3]);
+  });
+
+  it("una baja que nunca pagó no se espera en ningún mes, ni el de su salida ni los anteriores", () => {
+    // Cubre B-001 (el día exacto de la baja no puede cambiar la contabilidad): el
+    // cálculo ya no mira la fecha de la baja, así que ningún mes puede depender de ella.
+    const nuncaPago = base({
+      estado: "baja",
+      fechaEntrada: new Date(2026, 0, 4, 12, 0, 0),
+      pagosMensuales: [],
+    });
+    const r = computarRecaudacion([nuncaPago], 2026, HOY_SEP);
+
+    for (const m of r.meses) {
+      expect(m.pendiente).toBe(0);
+      expect(m.detalle).toHaveLength(0);
+    }
   });
 });
 

@@ -2,6 +2,11 @@
 > Rol: memoria (qué se hizo, qué quedó pendiente y cómo verificarlo).
 > NUNCA el lugar donde viven las reglas — las reglas se promueven a CLAUDE.md.
 
+## 2026-09-29 — Una baja ya no deja meses impagos en la recaudación esperada (B-004)
+- Hecho: en `computarRecaudacion`, todo mes sin pago de una baja se excluye de lo esperado (antes solo desde el mes de la baja). Daniel: agosto pasó de 94% (150.000 por recaudar) a 100%. Se invirtió el test que fijaba la regla vieja y se agregaron 4 tests del caso Daniel. D-04, SPEC §4.9 y §5.4, BUG-LEDGER, CHANGELOG y TEST-LOG actualizados.
+- Pendiente: commit y push a `main` (deploy en Vercel). Después verificar contra la fuente de verdad: deploy Ready y la página de recaudación de agosto en 100%.
+- Nota: `fechaBaja` se sigue guardando al dar de baja, pero ningún cálculo la lee; queda como dato histórico.
+
 ## 2026-09-07 — Limpieza de Yamillet/jamilet + contador de ocupación
 - Hecho: se borraron **todos** los registros de dinero de Yamillet/jamilet (fichas duplicadas,
   `PagoMensual` y `Abono`) porque un reingreso con `fechaEntrada` de principios de año disparó el

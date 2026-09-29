@@ -16,7 +16,7 @@
       DoD: la ruta ya no existe y `npx tsc --noEmit` en verde
 
 ## Estado  [C-1: única fuente del estado vivo; CLAUDE.md solo apunta aquí]
-- App **en producción y verificada** (Vercel, deploy Ready). 64/64 tests, tipos OK.
+- App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) está hecho en local y **pendiente de commit y deploy**. 69/69 tests, tipos OK en local.
 - Cerrado esta sesión: 2 bugs de recaudación (B-001, B-002), baja con `fechaBaja`, habitación 19, auditoría de documentación.
 - Pendiente principal: **TASK-1** (precio por mes). TASK-2 corre en una sesión en paralelo.
 
