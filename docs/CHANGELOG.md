@@ -1,10 +1,10 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
-## 2026-09-29 — Una baja ya no deja meses impagos en la recaudación esperada (B-004)
+## 2026-09-29 — Una baja ya no deja meses impagos en la recaudación esperada (B-004)  [DEPLOY]
 - Qué: en la recaudación, todo mes SIN pago de un arrendatario dado de baja deja de esperarse (antes solo se excluía desde el mes de la baja). Los meses con pago siguen contando enteros. El cálculo ya no lee `fechaBaja` ni `updatedAt`.
 - Por qué: Daniel (baja el 18-sep) no pagó agosto ni septiembre; septiembre no se esperaba, pero agosto seguía en "falta por recaudar 150.000" (94%). Decisión del dueño: a quien se da de baja por no pagar, esa plata no vuelve y no debe figurar como esperada.
-- Verificado: 69/69 tests (los de recaudación pasan de 12 a 13; el test que fijaba la regla vieja se invirtió), `npx tsc --noEmit` OK. Con los 25 arrendatarios reales (18 activos + 7 bajas, año 2026, 29-sep) el único cambio es agosto: esperado 2.510.000 → 2.360.000, falta por recaudar 150.000 → 0, 94% → 100%; lo recaudado y el total anual (23.220.000) quedan idénticos. Pendiente de commit y deploy.
+- Verificado: 69/69 tests (los de recaudación pasan de 12 a 13; el test que fijaba la regla vieja se invirtió), `npx tsc --noEmit` OK. Con los 25 arrendatarios reales (18 activos + 7 bajas, año 2026, 29-sep) el único cambio es agosto: esperado 2.510.000 → 2.360.000, falta por recaudar 150.000 → 0, 94% → 100%; lo recaudado y el total anual (23.220.000) quedan idénticos. Deploy de producción en success en Vercel y CI (Typecheck + Tests) en success (commit 8435c2b).
 
 ## 2026-09-07 — Los días vencidos ya no vuelven a cero al cambiar el mes (B-003)  [DEPLOY]
 - Qué: el contador de días vencidos se ancla en el vencimiento del PRIMER mes impago, no en el del mes en curso ni en el impago más reciente. `ultimoMesConDeuda` pasa a ser `primerMesConDeuda`.
