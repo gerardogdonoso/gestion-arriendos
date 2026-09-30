@@ -66,6 +66,10 @@ export default function DashboardPage() {
             <span className="text-xl">📅</span>
             <span>Prórrogas</span>
           </Link>
+          <Link href="/avisos" className="flex flex-col items-center gap-1 hover:text-blue-600">
+            <span className="text-xl">🔔</span>
+            <span>Avisos</span>
+          </Link>
           <LogoutButton />
         </nav>
       </div>

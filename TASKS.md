@@ -15,8 +15,13 @@
 - [ ] **TASK-3** Eliminar el endpoint huérfano `app/api/habitaciones/route.ts` (código muerto: dice 20 habitaciones e ignora el piso) · Implementa: [PR-007] (C-6)
       DoD: la ruta ya no existe y `npx tsc --noEmit` en verde
 
+## Milestone 3 — Avisos push al celular
+- [ ] **TASK-4** Aviso push al celular cuando vence el plazo de pago (service worker, dispositivos registrados, cron diario propio, una sola vez por plazo) · Implementa: [AL-009, PR-009, PR-010, RN-019, RN-020, RN-021, DA-017, DA-018, CE-006, CA-007] (C-6) · Ver `docs/DECISION-LEDGER.md` DT-005
+      DoD: `npx vitest run` en verde con los tests de avisos; en el iPhone del dueño (app instalada en la pantalla de inicio) se activan los avisos y el aviso de prueba llega con la app cerrada; al vencer un plazo real llega una sola notificación
+
 ## Estado  [C-1: única fuente del estado vivo; CLAUDE.md solo apunta aquí]
-- App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) desplegado en el commit 8435c2b. 69/69 tests, tipos OK.
+- App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) desplegado en el commit 8435c2b (69/69 tests en ese commit).
+- **TASK-4 (avisos push al celular):** código, tests (156/156), tipos y `next build` listos en local. Falta: cargar 3 variables en Vercel, desplegar (crea 2 tablas nuevas) y probar en el iPhone que el aviso llega con la app cerrada.
 - Cerrado esta sesión: 2 bugs de recaudación (B-001, B-002), baja con `fechaBaja`, habitación 19, auditoría de documentación.
 - Pendiente principal: **TASK-1** (precio por mes). TASK-2 corre en una sesión en paralelo.
 

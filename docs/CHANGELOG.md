@@ -1,6 +1,11 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
+## 2026-09-29 — Avisos push al celular cuando vence un plazo de pago (AL-009, DT-005)
+- Qué: notificación en el celular del administrador (iPhone con la app instalada en la pantalla de inicio, o un PC) cuando el plazo de pago de un arrendatario vence sin pago confirmado, o sea cuando su habitación pasa a rojo; una sola vez por plazo. Pantalla nueva `/avisos` (activar, probar, desactivar, últimos avisos); cron diario nuevo `/api/push/cron`, independiente del de WhatsApp; `public/sw.js`; dos tablas nuevas (`PushSuscripcion`, `AvisoVencimiento`); dependencia nueva `web-push`.
+- Por qué: pedido del dueño: enterarse cuando vence el plazo sin abrir la app y sin depender de WhatsApp.
+- Verificado en local: 156/156 tests, `npx tsc --noEmit` OK, `npx next build` OK (sin correr migraciones). El aviso se cifra para el servicio de Apple y un teléfono simulado lo descifra; el service worker muestra siempre la notificación. NO verificado: la entrega real a un iPhone. Pendiente de commit, de cargar las claves en Vercel, de desplegar y de probar en el teléfono.
+
 ## 2026-09-29 — Una baja ya no deja meses impagos en la recaudación esperada (B-004)  [DEPLOY]
 - Qué: en la recaudación, todo mes SIN pago de un arrendatario dado de baja deja de esperarse (antes solo se excluía desde el mes de la baja). Los meses con pago siguen contando enteros. El cálculo ya no lee `fechaBaja` ni `updatedAt`.
 - Por qué: Daniel (baja el 18-sep) no pagó agosto ni septiembre; septiembre no se esperaba, pero agosto seguía en "falta por recaudar 150.000" (94%). Decisión del dueño: a quien se da de baja por no pagar, esa plata no vuelve y no debe figurar como esperada.

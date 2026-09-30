@@ -10,7 +10,7 @@ que faltaba + la sección de seguridad G-11 + las puertas automáticas.
 
 | Eje | ¿Activo? | Evidencia del BRD | Qué enciende |
 |-----|----------|-------------------|--------------|
-| Backend / DB / estado persistente | **SÍ** | DA-001..DA-016; modelos Arrendatario/Abono/PagoMensual/Prorroga (Prisma/Neon) | La verdad de cada dominio ya vive en `schema.prisma` + `lib/negocio/`; no se re-documenta |
+| Backend / DB / estado persistente | **SÍ** | DA-001..DA-018; modelos Arrendatario/Abono/PagoMensual/Prorroga/PushSuscripcion/AvisoVencimiento (Prisma/Neon) | La verdad de cada dominio ya vive en `schema.prisma` + `lib/negocio/`; no se re-documenta |
 | UI multipantalla | **SÍ** | AL-006, AL-008; grilla, detalle, formularios, recaudación, prórrogas, boletas | El diseño de pantallas ya vive en `docs/SPEC.md` §2-3 |
 | Auth / datos personales | **SÍ (G-11, todo nivel)** | Login + cookie HMAC; RUT, teléfono, dirección, contacto de emergencia; montos | Sección "Seguridad mínima" en CLAUDE.md §9 |
 | Componentes empíricos (ML/visión/hardware) | no | — | — |

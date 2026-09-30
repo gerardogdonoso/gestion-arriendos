@@ -2,6 +2,12 @@
 > Rol: memoria (qué se hizo, qué quedó pendiente y cómo verificarlo).
 > NUNCA el lugar donde viven las reglas — las reglas se promueven a CLAUDE.md.
 
+## 2026-09-29 — Avisos push al celular (TASK-4)
+- Hecho (en local, sin commitear ni desplegar): aviso en el celular cuando vence el plazo de pago, una sola vez por plazo. Piezas: `lib/negocio/avisos.ts` (a quién y cuándo), `lib/push/*` (envío con `web-push` y reparto), rutas `/api/push/*`, `public/sw.js`, pantalla `/avisos`, dos tablas nuevas y un segundo cron en `vercel.json`. Decisión en DT-005; requisitos en BRD AL-009 y RN-019 a RN-021.
+- Pendiente para dejarlo funcionando: (1) cargar en Vercel `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `CRON_SECRET` (si no existe) ANTES de desplegar; (2) commit y push (la migración crea 2 tablas); (3) en el iPhone, abrir la app desde el ícono de la pantalla de inicio → 🔔 Avisos → «Activar avisos» → «Enviar aviso de prueba», cerrar la app y ver que llega; (4) mirar en Vercel → Crons que el de las 12:00 UTC corre.
+- NO probado: que el aviso llegue a un iPhone real y con la app cerrada (solo se probó el cifrado y el service worker en simulación).
+- Decisión abierta (DT-005): el aviso sale por cada plazo vencido, también a quien ya estaba en rojo por un mes anterior. Si el dueño prefiere avisar solo cuando pasa de verde a rojo, se cambia RN-019.
+
 ## 2026-09-29 — Una baja ya no deja meses impagos en la recaudación esperada (B-004)
 - Hecho: en `computarRecaudacion`, todo mes sin pago de una baja se excluye de lo esperado (antes solo desde el mes de la baja). Daniel: agosto pasó de 94% (150.000 por recaudar) a 100%. Se invirtió el test que fijaba la regla vieja y se agregaron 4 tests del caso Daniel. D-04, SPEC §4.9 y §5.4, BUG-LEDGER, CHANGELOG y TEST-LOG actualizados.
 - Desplegado: commit 8435c2b en `main`; Vercel registra el deploy de producción en success. Pendiente solo que el dueño mire la página de recaudación de agosto en la web (esperado: 100%); no se verificó desde aquí porque exige la clave de admin.

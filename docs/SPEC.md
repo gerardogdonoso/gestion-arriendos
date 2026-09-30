@@ -1,7 +1,7 @@
 # SPEC técnico — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-05-16
-**Última actualización:** 2026-07-31
+**Última actualización:** 2026-09-29
 **Estado:** Actualizado — refleja implementación desplegada en producción
 **Fuente de verdad:** `docs/BRD.md`
 **Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
@@ -37,6 +37,7 @@ Next.js App Router (Vercel)
     └── /lib/               ← Lógica de negocio pura (sin Next.js)
          ├── negocio/       ← Reglas RN-001 a RN-014
          ├── alertas/       ← WhatsApp Meta API
+         ├── push/          ← Avisos push al celular (Web Push + VAPID)
          └── validaciones/  ← Guards de entrada
     │
     ▼
@@ -86,7 +87,7 @@ type HabitacionVista = {
 - Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
-- Nav inferior: **Recaudación · Boletas · Prórrogas · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)
+- Nav inferior: **Recaudación · Boletas · Prórrogas · Avisos · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)
 
 **Componentes usados:** `<HabitacionGrid>`, `<HabitacionCard>`, `<SemaforoEstado>`
 
@@ -298,6 +299,14 @@ type ResumenRecaudacion = {
 ```
 
 **Componentes usados:** `<RecaudacionDashboard>`, `<MesCard>`, `<SemaforoEstado>`
+
+---
+
+### 2.8 `/avisos` — Avisos push al celular
+
+**BRD:** AL-009, PR-010, CE-006
+
+**Descripción:** Server Component (`force-dynamic`). Explica en una frase qué se avisa, muestra `<ActivarAvisos>` (§3.10) y los **últimos 5 avisos enviados** (tabla `AvisoVencimiento`: nombre, habitación, mes del plazo y fecha y hora en Chile; cada fila lleva a la ficha del arrendatario). Si la consulta del historial falla, muestra «No se pudo cargar el historial de avisos» sin romper la pantalla. Se llega desde el ítem 🔔 «Avisos» de la navegación inferior de `/`.
 
 ---
 
@@ -517,6 +526,16 @@ type Props = {
 ```
 - Posición: bottom-center en móvil
 - Auto-desaparece
+
+---
+
+### 3.10 `<ActivarAvisos>`
+
+**BRD:** AL-009, PR-010 · Client Component (`components/avisos/ActivarAvisos.tsx`)
+
+**Estados:** `cargando` · `falta_instalar` (iPhone/iPad con la app abierta desde Safari: muestra los 3 pasos de «Agregar a pantalla de inicio») · `no_soportado` · `sin_configurar` (el servidor no tiene las claves: `GET /api/push/clave` responde 503) · `denegado` (indica Ajustes → Notificaciones → «Arriendos») · `inactivo` (botón «Activar avisos») · `activo` (botones «Enviar aviso de prueba» y «Desactivar avisos»).
+
+**Flujo:** al montar registra `/sw.js`, espera `serviceWorker.ready` y pide la clave pública; si el permiso ya estaba dado y existe la suscripción, la vuelve a registrar en el servidor (idempotente). Al tocar «Activar avisos» pide el permiso (`Notification.requestPermission`) y luego `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`. El registro del service worker y la clave se cargan **antes** del toque, porque Apple exige pedir el permiso desde un gesto del usuario. Solo funciona en iPhone con iOS 16.4 o superior y la app instalada en la pantalla de inicio.
 
 ---
 
@@ -818,6 +837,64 @@ Endpoint que ejecuta Vercel Cron diariamente a las 9:00 AM.
 
 ---
 
+### 4.12 `GET /api/push/clave`
+
+**BRD:** AL-009, PR-010 · Requiere sesión de admin.
+
+```ts
+// Response 200: { data: { clavePublica: string } }   ← clave pública VAPID (no es secreta)
+// Response 503: { error }                              ← faltan las variables VAPID en el servidor
+```
+
+### 4.13 `POST /api/push/suscripcion` · `DELETE /api/push/suscripcion`
+
+**BRD:** AL-009, PR-010, DA-017 · Requiere sesión de admin.
+
+```ts
+// POST body = PushSubscription.toJSON(): { endpoint: string, keys: { p256dh: string, auth: string } }
+//   Valida (lib/validaciones/push.ts): endpoint https público (no localhost ni IP, ≤ 1000 caracteres);
+//   p256dh y auth en base64url. Guarda con upsert por `endpoint` (idempotente: el mismo dispositivo no se duplica).
+//   Response 201: { data: { registrado: true } } · 400: { error } si la validación falla.
+// DELETE body: { endpoint: string }
+//   Response 200: { data: { eliminado: true } }  (quitar un dispositivo que no estaba registrado no es error)
+```
+
+### 4.14 `POST /api/push/prueba`
+
+**BRD:** AL-009, PR-010 · Requiere sesión de admin. `maxDuration = 30`.
+
+```ts
+// Body opcional: { endpoint } → la prueba va solo a ese dispositivo; sin body, a todos.
+// Responde de inmediato { data: { segundos: 12, dispositivos: n } } y envía el aviso "Aviso de prueba"
+// 12 segundos después (`after()` de Next), para que el administrador alcance a cerrar la app o bloquear el teléfono
+// y compruebe que el aviso llega igual.
+// 404 si el dispositivo no está registrado · 503 si faltan las claves VAPID · 400 si el endpoint es inválido.
+```
+
+### 4.15 `GET /api/push/cron`
+
+**BRD:** AL-009, PR-009, RN-019, RN-020, CA-007
+
+```ts
+// Vercel Cron, una vez al día (`vercel.json`: "0 12 * * *"). Ruta pública para el middleware; requiere
+// Authorization: `Bearer ${CRON_SECRET}` → 401 si falta o no coincide. 500 si faltan las claves VAPID.
+// Lógica:
+// 1. Lee los dispositivos registrados. Si no hay ninguno → { data: { fecha, dispositivos: 0, plazos: 0 } } (CB-010).
+// 2. Lee los arrendatarios activos y los avisos ya enviados; plazosVencidosRecientes() (§5.7b) decide qué plazos avisar.
+// 3. enviarAvisosDeVencimiento() (§5.8): reserva cada plazo en AvisoVencimiento (única por arrendatario+mes+año),
+//    envía a cada dispositivo y borra los que respondan 404/410 (CB-009). Si ningún dispositivo lo recibió,
+//    libera la reserva para reintentar en la próxima corrida (CB-011).
+// Response: { data: { fecha, dispositivos, plazos, avisados, sinEntregar, yaAvisadosPorOtraCorrida,
+//                     entregas, suscripcionesEliminadas, errores: string[] } }
+```
+
+**Configuración Vercel Cron** (`vercel.json`, segundo cron):
+```json
+{ "path": "/api/push/cron", "schedule": "0 12 * * *" }
+```
+
+---
+
 ## 5. Lógica de negocio (lib/)
 
 ### 5.1 `lib/negocio/semaforo.ts`
@@ -1069,6 +1146,55 @@ validarHabitacionDisponible(
 
 ---
 
+### 5.7b `lib/negocio/avisos.ts` *(nuevo en v1.2)*
+
+**BRD:** AL-009, RN-019, RN-020, RN-021 · Puro, sin DB; tests en `lib/negocio/avisos.test.ts`.
+
+```ts
+plazosVencidosRecientes(arrendatarios, hoy, yaAvisados, margenDias = 2): PlazoVencido[]
+// Cada elemento es UN aviso por enviar. Reglas:
+// - Solo arrendatarios `activo`.
+// - "Vence" = mismo criterio que el rojo de la grilla (DA-010): el primer día en rojo del mes M es
+//   min(día de pago vigente de M, día 1 del mes M+1) (un día 29-31 en un mes corto vence el día 1 del siguiente).
+//   Usa `fechaPagoVig`; la prórroga temporal NO mueve el rojo, igual que <HabitacionGrid>.
+// - Solo si ese día cayó hoy o hasta `margenDias` días atrás (RN-020), no antes de que la persona entrara,
+//   sin PagoMensual de ese mes y sin aviso previo (RN-019).
+// - Todo en fecha de Chile (`ymdEnChile`); se evalúan el mes actual y el anterior.
+
+construirAviso(plazo): { titulo, cuerpo, url, tag }
+// titulo "Venció el plazo de pago"; cuerpo "<nombre> · Hab. <n> (piso <p>). Sin pago confirmado de <mes>.";
+// url "/arrendatarios/<id>"; tag "vencido-<id>-<año>-<mes>". Sin montos ni teléfono (RN-021).
+```
+
+### 5.8 `lib/push/*` y `lib/auth-cron.ts` *(nuevo en v1.2)*
+
+**BRD:** AL-009, CB-009, CB-010, CB-011
+
+```ts
+// lib/push/enviar.ts — envío a UN dispositivo con `web-push` (VAPID). Nunca lanza.
+enviarPush(sub: { endpoint, p256dh, auth }, aviso):
+  Promise<{ estado: 'aceptada' } | { estado: 'expirada', codigo } | { estado: 'error', codigo?, detalle }>
+// TTL 12 h, urgency "high". 404/410 → 'expirada' (el dispositivo ya no existe). vapidConfigurado() y clavePublicaVapid()
+// leen VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT; si falta VAPID_SUBJECT usa https://<VERCEL_PROJECT_PRODUCTION_URL>
+// (nunca un correo personal).
+
+// lib/push/cron.ts — reparto puro: la DB y el envío entran como dependencias, así se prueba sin DB.
+enviarAvisosDeVencimiento(plazos, { suscripciones, reservar, liberar, eliminarSuscripcion, enviar }): Promise<ResumenAvisos>
+// Reserva ANTES de enviar (RN-019); sin dispositivos no reserva nada (CB-010); si ninguno lo recibe, libera (CB-011).
+
+// lib/validaciones/push.ts — validarSuscripcion(body): { valido, datos | error } y errorDeEndpoint(valor): string | null.
+// Siguen el patrón de §5.7 (función pura, `valido`, el error cita la regla: DA-017).
+
+// lib/auth-cron.ts — esCronAutorizado(request): exige Bearer CRON_SECRET (comparación en tiempo constante);
+// sin CRON_SECRET el endpoint queda CERRADO.
+
+// public/sw.js — service worker: solo maneja `push` y `notificationclick`. NO tiene handler `fetch` (no hay caché:
+// evita las "capas de caché" de CLAUDE.md §3). Muestra SIEMPRE una notificación al recibir un push, aun con datos
+// dañados, porque Apple retira el permiso si un push no se muestra.
+```
+
+---
+
 ## 6. Cron de alertas
 
 **BRD:** AL-005, PR-005, RN-009, CA-001, CB-003, CA-004
@@ -1098,6 +1224,24 @@ WHATSAPP_TOKEN=<token meta api>
 WHATSAPP_PHONE_ID=<phone id>
 ADMIN_PHONE=<número admin con código país, ej: 56912345678>
 ```
+
+---
+
+## 6b. Cron de avisos push
+
+**BRD:** AL-009, PR-009, RN-019, RN-020, CA-007 · Detalle del endpoint en §4.15.
+
+**Configuración:** segundo Vercel Cron Job (`vercel.json`) → `GET /api/push/cron` cada día a las 12:00 UTC (mañana en Chile). Es **independiente** del cron de WhatsApp (§6): no necesita `WHATSAPP_*` ni `ADMIN_PHONE`.
+
+**Requiere en las variables de entorno de Vercel:**
+```
+CRON_SECRET=<secreto del cron>        # sin él, /api/push/cron responde 401
+VAPID_PUBLIC_KEY=<clave pública>      # generar el par con: npx web-push generate-vapid-keys
+VAPID_PRIVATE_KEY=<clave privada>     # SECRETA: solo en Vercel, nunca en el repo
+VAPID_SUBJECT=<url https o mailto:>   # opcional; por defecto usa el dominio de producción de Vercel
+```
+
+**Plan gratuito de Vercel (Hobby):** el cron corre una vez al día y puede dispararse en cualquier minuto de la hora programada (documentación de Vercel, actualizada el 2026-07-15). Por eso el aviso llega en la mañana del día en que vence el plazo, no al segundo. Plan Pro permitiría revisar por minuto.
 
 ---
 
@@ -1205,7 +1349,8 @@ Orden recomendado para construir de adentro hacia afuera, validando en Vercel en
 | 12 | `/arrendatarios/[id]/editar` + cambio habitación | PR-ALT-004 | Cambio habitación con historial |
 | 13 | `/pagos` (página rápida) | PR-002 | Registro rápido multi-arrendatario |
 | 14 | `/prorrogas` (lista) | PR-003 | Vista consolidada de prórrogas |
+| 15 | `vercel.json` cron + `GET /api/push/cron` + `/avisos` + `public/sw.js` | AL-009 | El aviso de prueba de `/avisos` llega al iPhone con la app cerrada |
 
 ---
 
-*Spec generado el 2026-05-16, actualizado el 2026-07-31. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*
+*Spec generado el 2026-05-16, actualizado el 2026-09-29. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*

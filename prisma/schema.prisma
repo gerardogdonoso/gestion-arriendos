@@ -32,6 +32,7 @@ model Arrendatario {
   abonos        Abono[]
   pagosMensuales PagoMensual[]
   prorrogas     Prorroga[]
+  avisosVencimiento AvisoVencimiento[]
 
   @@index([habitacion])
   @@index([estado])
@@ -81,4 +82,31 @@ model Prorroga {
   arrendatario       Arrendatario @relation(fields: [arrendatarioId], references: [id])
 
   @@index([arrendatarioId])
+}
+
+// Dispositivo del administrador que aceptó recibir avisos push (AL-009, DA-017).
+// Un dispositivo = una fila. `endpoint` identifica al dispositivo ante el servicio
+// de notificaciones (Apple/Google); `p256dh` y `auth` son las claves para cifrar el aviso.
+model PushSuscripcion {
+  id        Int      @id @default(autoincrement())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Aviso "venció el plazo de pago" ya enviado (AL-009, DA-018).
+// La restricción única garantiza UN aviso por arrendatario y mes (RN-019).
+model AvisoVencimiento {
+  id             Int          @id @default(autoincrement())
+  arrendatarioId Int
+  mes            Int
+  anio           Int
+  enviadoEn      DateTime     @default(now())
+  arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id], onDelete: Cascade)
+
+  @@unique([arrendatarioId, mes, anio])
+  @@index([enviadoEn])
 }

@@ -1,9 +1,9 @@
 # BRD — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-04-29
-**Última actualización:** 2026-05-31
+**Última actualización:** 2026-09-29
 **Estado:** Aprobado
-**Versión:** 1.1 — Actualización post-implementación (modelo Abono + PagoMensual)
+**Versión:** 1.2 — Avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
 
 > **Antes de auditar o marcar un "bug":** varios comportamientos que se ven raros desde el
 > código son **decisiones de negocio intencionales** (backfill de meses antiguos, la multa de
@@ -30,6 +30,7 @@
 - `[AL-006]` Vista general con semáforo + vista detalle por arrendatario
 - `[AL-007]` Dashboard de recaudación mensual y anual
 - `[AL-008]` Diseño mobile-first, funciona también en escritorio
+- `[AL-009]` Aviso push al administrador: una notificación en su celular cuando vence el plazo de pago de un arrendatario (cuando su habitación pasa a rojo). Es un canal aparte del WhatsApp (AL-005) y no depende de él
 
 ### Fuera del alcance (V1)
 
@@ -60,6 +61,8 @@
 - `[PR-006]` Ver recaudación: total año + desglose mensual (recaudado + falta por recaudar)
 - `[PR-007]` Vista general: grilla de 20 habitaciones con semáforo de estado
 - `[PR-008]` Vista detalle: días restantes, abonos, deudas, monto, fechas del arrendatario
+- `[PR-009]` Aviso push de plazo vencido: una vez al día el sistema revisa qué plazos de pago vencieron sin pago confirmado y manda una notificación al celular del administrador por cada uno
+- `[PR-010]` Activar los avisos en un dispositivo: el administrador abre `/avisos` desde la app instalada en la pantalla de inicio, toca «Activar avisos», acepta el permiso del teléfono y puede pedir un aviso de prueba
 
 ### Flujos alternativos
 
@@ -96,6 +99,9 @@
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
 - `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > cupo`, donde el **cupo es dinámico** = `monto × max(1, mesesImpagos)` — crece con los meses debidos para permitir ponerse al día con varios meses a la vez. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`. Ver `docs/decisiones_negocio.md` D-08.
 - `[RN-018]` **Modelo de ciclo**: los abonos se acumulan hasta cubrir el monto mensual → el admin confirma el mes (crea un `PagoMensual`) → el ciclo se reinicia. `abonosDelCiclo` solo cuenta abonos registrados después del último `PagoMensual.confirmadoEn`. Si no hay ningún `PagoMensual`, todos los abonos son del ciclo. La confirmación del mes es **siempre manual** — el admin decide cuándo cerrar el ciclo.
+- `[RN-019]` El aviso push se envía **una sola vez por cada plazo de pago vencido sin pago** (por arrendatario y mes). No se repite mientras la persona siga debiendo. Si vence otro mes sin pago, se avisa de ese otro mes, aunque la persona ya estuviera en rojo por un mes anterior.
+- `[RN-020]` "Vencido" es lo mismo que el rojo de la grilla (DA-010): llegó el día de pago vigente sin `PagoMensual` de ese mes, en hora de Chile; la prórroga temporal no lo mueve. El aviso solo cubre plazos que vencieron **hoy o en los 2 días anteriores** (por si una corrida falló): nunca avisa plazos antiguos, ni plazos que vencieron antes de que la persona entrara, ni a arrendatarios dados de baja.
+- `[RN-021]` Los avisos push van solo al administrador, a todos los dispositivos que registró, y son independientes de WhatsApp: no requieren que WhatsApp esté configurado. La notificación no lleva montos ni teléfono, porque se ve en la pantalla de bloqueo.
 
 ---
 
@@ -151,6 +157,11 @@
 - `[DA-015]` Total recaudado en el mes actual
 - `[DA-016]` Total pendiente por recaudar en el mes actual
 
+### Avisos push
+
+- `[DA-017]` Dispositivo registrado para avisos: dirección del dispositivo (`endpoint`) y sus dos claves de cifrado. Un dispositivo = un registro
+- `[DA-018]` Aviso de vencimiento enviado: arrendatario, mes, año y fecha de envío. Garantiza RN-019 (un solo aviso por plazo)
+
 ---
 
 ## §7. Casos borde
@@ -163,6 +174,9 @@
 - `[CB-006]` Intento de eliminar un **pago mensual confirmado** (`PagoMensual`) → bloqueado; solo se permite editar. Un **abono** sí se puede eliminar: es corrección de dato (RN-013).
 - `[CB-007]` Intento de asignar habitación ocupada → bloqueado hasta dar de baja al ocupante actual
 - `[CB-008]` Habitación vacía por meses → aparece como disponible sin indicador especial
+- `[CB-009]` Un dispositivo deja de existir (desinstaló la app, quitó el permiso o cambió de teléfono): el servicio de notificaciones responde que ya no existe → se borra su registro y no se reintenta. El administrador debe reactivar los avisos desde `/avisos`
+- `[CB-010]` No hay ningún dispositivo registrado: no se envía ni se guarda nada. Activar los avisos más tarde no dispara avisos de plazos antiguos (RN-020)
+- `[CB-011]` Falla temporal del envío a todos los dispositivos: el plazo no queda marcado como avisado y se reintenta en la corrida siguiente mientras siga dentro de los 2 días de margen (RN-020)
 
 ---
 
@@ -173,6 +187,7 @@
 - `[CE-003]` El sistema muestra la fecha de pago vigente y el estado de prórroga activa de cada arrendatario, y emite alerta al administrador antes de cada fecha de cobro.
 - `[CE-004]` El administrador puede ver cuánto ha recaudado en el mes y en el año.
 - `[CE-005]` El administrador puede mostrar al arrendatario la fecha de entrada original, la fecha de pago vigente y el historial de abonos en cualquier momento desde la app.
+- `[CE-006]` El administrador recibe en su celular, sin abrir la app, una notificación cuando vence el plazo de pago de un arrendatario, una sola vez por plazo.
 
 ---
 
@@ -190,6 +205,7 @@
 | Dashboard de recaudación mensual y anual | Must |
 | Alerta de fin de mes sin pago registrado | Must |
 | Cambio de habitación conservando historial | Must |
+| Aviso push al celular cuando vence un plazo de pago | Must |
 
 ---
 
@@ -215,6 +231,7 @@
 - `[RG-001]` Pérdida de datos — riesgo crítico. Requiere respaldo periódico automático y capacidad de recuperación ante falla, dado que los registros de pago son la fuente de verdad del administrador.
 - `[RG-002]` Canal de alertas — riesgo reducido usando Meta API oficial. Riesgo residual: cambios en políticas o costos de Meta podrían afectar el canal de alertas.
 - `[RG-003]` Si la app no resulta intuitiva en celular, el administrador podría abandonarla y volver al Excel. Requiere validación de usabilidad en dispositivo móvil antes de dar el producto por listo.
+- `[RG-004]` Los avisos en iPhone dependen de reglas de Apple: exigen iOS 16.4 o superior y la app instalada en la pantalla de inicio, y Apple retira el permiso si un aviso no se muestra. Mitigación: la app siempre muestra cada aviso y `/avisos` permite enviar un aviso de prueba para confirmar que llega.
 
 ---
 
@@ -246,10 +263,13 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 - `[CA-006]` **Dado** que el administrador abre el dashboard de recaudación en abril, **Cuando** carga la vista, **Entonces** ve el total recaudado en el año hasta abril y el desglose mensual con lo recaudado y lo pendiente de cada mes.
   - **Verificación:** `GET /api/recaudacion?anio=2026` retorna `{ totalAnual, meses: [{ mes, recaudado, pendiente, porcentaje }] }`. Para `mes=4` con un arrendatario que abonó parcial y otro completo, los totales deben sumar correctamente. Componente `RecaudacionDashboard` consume esta estructura.
 
+- `[CA-007]` **Dado** que el plazo de pago de Daniel venció hoy sin pago confirmado y el administrador tiene un dispositivo registrado, **Cuando** corre el cron diario de avisos, **Entonces** el dispositivo recibe una notificación «Venció el plazo de pago» con el nombre y la habitación de Daniel, y al día siguiente no recibe otra por el mismo plazo.
+  - **Verificación:** tests en `lib/negocio/avisos.test.ts` (a quién y cuándo se avisa) y `lib/push/cron.test.ts` (una sola vez). En producción: `GET /api/push/cron` con `Authorization: Bearer <CRON_SECRET>` responde `{ data: { plazos, avisados, ... } }`, y el aviso de prueba de `/avisos` llega con la app cerrada.
+
 ---
 
 ## §15. Trazabilidad
 
 | Objetivo | Procesos | Reglas | Criterios de aceptación |
 |----------|----------|--------|------------------------|
-| OB-001 | PR-001 a PR-008, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-018 | CA-001 a CA-006 |
+| OB-001 | PR-001 a PR-010, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-021 | CA-001 a CA-007 |
