@@ -21,7 +21,7 @@
 
 ## Estado  [C-1: única fuente del estado vivo; CLAUDE.md solo apunta aquí]
 - App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) desplegado en el commit 8435c2b (69/69 tests en ese commit).
-- **TASK-4 (avisos push al celular):** desplegado (commit 5db6495; 156/156 tests; migración, claves y cron verificados en producción). Falta solo la prueba real en el iPhone del dueño: abrir la app desde el ícono → 🔔 Avisos → «Activar avisos» → «Enviar aviso de prueba» y cerrar la app. Recién cuando llegue se marca `[x]`.
+- **TASK-4 (avisos push al celular):** desplegado (commit 5db6495; 156/156 tests; migración, claves y cron verificados en producción). El dueño registró su iPhone y confirmó que el aviso de prueba llega (2026-09-30). Falta: confirmar que llega con la app cerrada y ver el primer aviso REAL por un plazo vencido (hoy 0 de 18 habitaciones en rojo). Recién ahí se marca `[x]`.
 - Cerrado esta sesión: 2 bugs de recaudación (B-001, B-002), baja con `fechaBaja`, habitación 19, auditoría de documentación.
 - Pendiente principal: **TASK-1** (precio por mes). TASK-2 corre en una sesión en paralelo.
 
