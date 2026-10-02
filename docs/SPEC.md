@@ -1190,7 +1190,9 @@ enviarAvisosDeVencimiento(plazos, { suscripciones, reservar, liberar, eliminarSu
 
 // public/sw.js — service worker: solo maneja `push` y `notificationclick`. NO tiene handler `fetch` (no hay caché:
 // evita las "capas de caché" de CLAUDE.md §3). Muestra SIEMPRE una notificación al recibir un push, aun con datos
-// dañados, porque Apple retira el permiso si un push no se muestra.
+// dañados, porque Apple retira el permiso si un push no se muestra. En iPhone las notificaciones web NO admiten
+// botones de acción (`Notification.actions` sin soporte en Safari iOS, MDN browser-compat-data): se descartan
+// tocándolas (abren la ficha de la persona) o deslizándolas.
 ```
 
 ---
