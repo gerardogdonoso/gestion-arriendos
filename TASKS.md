@@ -21,7 +21,7 @@
 
 ## Estado  [C-1: única fuente del estado vivo; CLAUDE.md solo apunta aquí]
 - App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) desplegado en el commit 8435c2b (69/69 tests en ese commit).
-- **TASK-4 (avisos push al celular):** desplegado (commit 5db6495; 156/156 tests; migración, claves y cron verificados en producción). El dueño registró su iPhone y confirmó que el aviso de prueba llega (2026-09-30). Falta: confirmar que llega con la app cerrada y ver el primer aviso REAL por un plazo vencido (hoy 0 de 18 habitaciones en rojo). Recién ahí se marca `[x]`.
+- **TASK-4 (avisos push al celular):** desplegado (commit 5db6495; 156/156 tests; migración, claves y cron verificados en producción). El dueño registró su iPhone (2026-09-30), pero NUNCA se ha visto una notificación del sistema en el iPhone: ni la de prueba ni las reales de 1-4 y 1-5 (enviadas el 1-oct y reenviadas el 2-oct; Apple las aceptó). Causa probable, sin comprobar: la app está instalada desde una dirección protegida por Vercel Authentication (`gestion-arriendos-janogd-3490s-projects.vercel.app`). Falta: reinstalarla desde `https://gestion-arriendos-three.vercel.app`, reactivar los avisos y confirmar que se ve una notificación del sistema. Recién ahí se marca `[x]`.
 - Cerrado esta sesión: 2 bugs de recaudación (B-001, B-002), baja con `fechaBaja`, habitación 19, auditoría de documentación.
 - Pendiente principal: **TASK-1** (precio por mes). TASK-2 corre en una sesión en paralelo.
 
