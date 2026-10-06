@@ -9,6 +9,11 @@
  * quedan antes del corte y no cuentan para el cap del ciclo siguiente).
  *
  * Si no hay ningún PagoMensual confirmado, todos los abonos son del ciclo.
+ *
+ * El corte es ESTRICTO (createdAt > max(confirmadoEn)): un abono registrado en el mismo
+ * instante que la confirmación queda FUERA. El alta depende de esto: el abono inicial y el
+ * PagoMensual del mes de entrada se guardan con un mismo `ahora` (B-006, DT-006). Jamás
+ * fechar `confirmadoEn` hacia atrás: el abono volvería a contar en el ciclo siguiente.
  */
 export function abonosDelCiclo<T extends { createdAt: Date }>(
   abonos: T[],

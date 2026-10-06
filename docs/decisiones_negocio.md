@@ -123,6 +123,12 @@ mes haría falta una secuencia rebuscada que no ocurre en la operación real. Qu
 **Dónde:** `lib/negocio/abonos.ts:abonosDelCiclo` (corta por `createdAt`). Reglas `RN-011`,
 `RN-017`, `RN-018`.
 
+**Nota (2026-10-06, B-006):** el corte es estricto, así que en el alta el abono inicial y la
+confirmación del mes de entrada se guardan con un mismo instante (`createdAt === confirmadoEn`)
+y ese abono queda fuera del ciclo siguiente. Antes `confirmadoEn` se fechaba a las 12:00 UTC del
+día de entrada y el abono, registrado más tarde, volvía a contar («+ Abono» rechazaba con «Ya hay
+$150.000 disponibles…»). Ver `docs/DECISION-LEDGER.md` DT-006.
+
 ---
 
 ## D-07 · La fecha de entrada se puede EDITAR, solo para corregir un error de registro

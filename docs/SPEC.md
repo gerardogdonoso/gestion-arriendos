@@ -1089,6 +1089,10 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 // Abonos del ciclo actual: los registrados DESPUÉS del último PagoMensual.confirmadoEn.
 // Si no hay PagoMensual → todos los abonos son del ciclo.
 // Confirmar el mes reinicia el ciclo (los abonos anteriores al corte no cuentan).
+// El corte es ESTRICTO (createdAt > max(confirmadoEn)): un abono registrado en el MISMO
+// instante que la confirmación queda fuera. El alta completa lo aprovecha: abono inicial y
+// PagoMensual del mes de entrada con un mismo `ahora` (B-006, DT-006). Jamás fechar
+// confirmadoEn hacia atrás. Tests: lib/negocio/abonos.test.ts.
 export function abonosDelCiclo<T extends { createdAt: Date }>(
   abonos: T[],
   pagosMensuales: { confirmadoEn: Date }[]

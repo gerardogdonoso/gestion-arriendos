@@ -91,6 +91,22 @@ describe("planAlta — pago completo", () => {
     completo({ fechaEntrada: entrada });
     expect(entrada.getTime()).toBe(copia.getTime());
   });
+
+  it("B-006: el abono inicial y la confirmación comparten el mismo instante, así el abono NO vuelve a contar en el ciclo siguiente", () => {
+    const plan = completo();
+
+    expect(plan.confirmarMesEntrada!.confirmadoEn.getTime()).toBe(plan.abonoInicial.createdAt.getTime());
+    expect(abonosDelCiclo([plan.abonoInicial], [plan.confirmarMesEntrada!])).toEqual([]);
+  });
+
+  it("entrada futura (aún no llega): la confirmación lleva la hora del registro, no una fecha futura", () => {
+    const plan = completo({ fechaEntrada: dia(2026, 11, 2), diaPago: 2 });
+
+    expect(plan.confirmarMesEntrada).toMatchObject({ mes: 11, anio: 2026, confirmadoEn: AHORA });
+    // Un abono registrado después del alta sí entra al ciclo.
+    const abonoPosterior = { monto: 10_000, createdAt: new Date(AHORA.getTime() + 24 * 3600 * 1000) };
+    expect(abonosDelCiclo([abonoPosterior], [plan.confirmarMesEntrada!])).toHaveLength(1);
+  });
 });
 
 describe("planAlta — abono parcial (B-005: antes confirmaba el mes con el monto parcial)", () => {
@@ -118,12 +134,12 @@ describe("planAlta — abono parcial (B-005: antes confirmaba el mes con el mont
 });
 
 describe("planAlta × abonosDelCiclo", () => {
-  it("el abono de un registro histórico completo queda fuera del ciclo (hay confirmaciones posteriores)", () => {
+  it("el abono de un registro histórico completo queda fuera del ciclo", () => {
     const plan = completo({ fechaEntrada: dia(2026, 7, 10), diaPago: 10 });
     const pagos = [plan.confirmarMesEntrada!, ...plan.backfill];
 
-    // Hoy el abono inicial (createdAt = ahora) es posterior a todos los cortes de backfill (meses pasados):
-    // cuenta en el ciclo. Documenta la situación de partida; el caso completo se cierra en B-006.
-    expect(abonosDelCiclo([plan.abonoInicial], pagos).length).toBe(1);
+    // El corte es el máximo confirmadoEn: el del mes de entrada (= ahora = createdAt del abono).
+    // Los cortes del backfill son fechas pasadas y no mandan.
+    expect(abonosDelCiclo([plan.abonoInicial], pagos)).toEqual([]);
   });
 });

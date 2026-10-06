@@ -77,9 +77,11 @@ export function planAlta(args: {
 
   return {
     abonoInicial: { monto: primerPagoMonto, fechaAbono: fechaEntrada, createdAt: ahora },
+    // Mismo instante que el abono: el corte de abonosDelCiclo es estricto, así el abono
+    // inicial queda fuera del ciclo siguiente (B-006, DT-006). Jamás fechar con la entrada.
     confirmarMesEntrada:
       estado === "completo"
-        ? { mes: entrada.mes, anio: entrada.anio, monto, confirmadoEn: fechaEntrada }
+        ? { mes: entrada.mes, anio: entrada.anio, monto, confirmadoEn: ahora }
         : null,
     backfill: mesesBackfill(fechaEntrada, diaPago, hoy).map(({ mes, anio }) => ({
       mes,
