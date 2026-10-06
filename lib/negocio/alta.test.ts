@@ -1,4 +1,4 @@
-// Tests del alta — RN-015, D-01 (backfill), CA-002
+// Tests del alta — RN-015, RN-018, CA-002, CA-008, D-01 (backfill), D-09
 // Fechas a las 12:00 UTC: el mismo día calendario en Chile y en UTC (como guarda la ruta).
 
 import { describe, expect, it } from "vitest";
@@ -6,6 +6,15 @@ import { mesEntrada, mesesBackfill, planAlta } from "./alta";
 import { abonosDelCiclo } from "./abonos";
 
 const dia = (anio: number, mes: number, d: number, h = 12) => new Date(Date.UTC(anio, mes - 1, d, h, 0, 0));
+
+const ENTRADA = dia(2026, 10, 5);
+const AHORA = new Date("2026-10-05T18:30:00Z");
+
+const completo = (over: Partial<Parameters<typeof planAlta>[0]> = {}) =>
+  planAlta({ estado: "completo", primerPagoMonto: 150_000, monto: 150_000, fechaEntrada: ENTRADA, diaPago: 5, hoy: AHORA, ahora: AHORA, ...over });
+
+const parcial = (over: Partial<Parameters<typeof planAlta>[0]> = {}) =>
+  planAlta({ estado: "parcial", primerPagoMonto: 100_000, monto: 150_000, fechaEntrada: ENTRADA, diaPago: 5, hoy: AHORA, ahora: AHORA, ...over });
 
 describe("mesEntrada", () => {
   it("devuelve el mes y año de la fecha de entrada", () => {
@@ -60,11 +69,8 @@ describe("mesesBackfill — D-01, caracterización del comportamiento de la ruta
 });
 
 describe("planAlta — pago completo", () => {
-  const ENTRADA = dia(2026, 10, 5);
-  const AHORA = new Date("2026-10-05T18:30:00Z");
-
   it("guarda el abono por el monto completo con la fecha de entrada y confirma el mes de entrada", () => {
-    const plan = planAlta({ primerPagoMonto: 150_000, monto: 150_000, fechaEntrada: ENTRADA, diaPago: 5, hoy: AHORA, ahora: AHORA });
+    const plan = completo();
 
     expect(plan.abonoInicial).toMatchObject({ monto: 150_000, fechaAbono: ENTRADA, createdAt: AHORA });
     expect(plan.confirmarMesEntrada).toMatchObject({ mes: 10, anio: 2026, monto: 150_000 });
@@ -72,37 +78,52 @@ describe("planAlta — pago completo", () => {
   });
 
   it("registro histórico: el mes de entrada y los intermedios quedan confirmados por el arriendo completo", () => {
-    const plan = planAlta({ primerPagoMonto: 150_000, monto: 150_000, fechaEntrada: dia(2026, 7, 10), diaPago: 10, hoy: AHORA, ahora: AHORA });
+    const plan = completo({ fechaEntrada: dia(2026, 7, 10), diaPago: 10 });
 
     expect(plan.confirmarMesEntrada).toMatchObject({ mes: 7, anio: 2026, monto: 150_000 });
     expect(plan.backfill.map((b) => [b.mes, b.monto])).toEqual([[8, 150_000], [9, 150_000]]);
     for (const b of plan.backfill) expect(b.confirmadoEn.getTime()).toBeLessThanOrEqual(AHORA.getTime());
   });
 
-  it("sin primer pago (null o 0): ni abono ni confirmación", () => {
-    for (const primerPagoMonto of [null, 0]) {
-      const plan = planAlta({ primerPagoMonto, monto: 150_000, fechaEntrada: ENTRADA, diaPago: 5, hoy: AHORA, ahora: AHORA });
-      expect(plan.abonoInicial).toBeNull();
-      expect(plan.confirmarMesEntrada).toBeNull();
-    }
-  });
-
   it("no modifica sus argumentos", () => {
     const entrada = dia(2026, 10, 5);
     const copia = new Date(entrada);
-    planAlta({ primerPagoMonto: 150_000, monto: 150_000, fechaEntrada: entrada, diaPago: 5, hoy: AHORA, ahora: AHORA });
+    completo({ fechaEntrada: entrada });
     expect(entrada.getTime()).toBe(copia.getTime());
   });
 });
 
+describe("planAlta — abono parcial (B-005: antes confirmaba el mes con el monto parcial)", () => {
+  it("guarda el abono por lo recibido y deja el mes de entrada SIN confirmar", () => {
+    const plan = parcial();
+
+    expect(plan.abonoInicial).toMatchObject({ monto: 100_000, fechaAbono: ENTRADA, createdAt: AHORA });
+    expect(plan.confirmarMesEntrada).toBeNull();
+    expect(plan.backfill).toEqual([]);
+  });
+
+  it("el abono parcial queda en el ciclo: la ficha muestra $100.000 / $150.000 y «+ Abono» acepta los 50.000 que faltan", () => {
+    const plan = parcial();
+    const pagos = [...(plan.confirmarMesEntrada ? [plan.confirmarMesEntrada] : []), ...plan.backfill];
+
+    expect(abonosDelCiclo([plan.abonoInicial], pagos).reduce((s, a) => s + a.monto, 0)).toBe(100_000);
+  });
+
+  it("entró el 28-sep con día de pago 28 y se registra el 5-oct: parcial permitido, septiembre queda abierto", () => {
+    const plan = parcial({ fechaEntrada: dia(2026, 9, 28), diaPago: 28 });
+
+    expect(plan.confirmarMesEntrada).toBeNull();
+    expect(plan.backfill).toEqual([]);
+  });
+});
+
 describe("planAlta × abonosDelCiclo", () => {
-  it("el abono de un registro histórico queda fuera del ciclo (hay confirmaciones posteriores)", () => {
-    const AHORA = new Date("2026-10-05T18:30:00Z");
-    const plan = planAlta({ primerPagoMonto: 150_000, monto: 150_000, fechaEntrada: dia(2026, 7, 10), diaPago: 10, hoy: AHORA, ahora: AHORA });
+  it("el abono de un registro histórico completo queda fuera del ciclo (hay confirmaciones posteriores)", () => {
+    const plan = completo({ fechaEntrada: dia(2026, 7, 10), diaPago: 10 });
     const pagos = [plan.confirmarMesEntrada!, ...plan.backfill];
 
     // Hoy el abono inicial (createdAt = ahora) es posterior a todos los cortes de backfill (meses pasados):
     // cuenta en el ciclo. Documenta la situación de partida; el caso completo se cierra en B-006.
-    expect(abonosDelCiclo([plan.abonoInicial!], pagos).length).toBe(1);
+    expect(abonosDelCiclo([plan.abonoInicial], pagos).length).toBe(1);
   });
 });

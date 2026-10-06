@@ -1,17 +1,19 @@
 // Alta de arrendatario: qué registros de dinero deja el primer mes.
-// BRD: RN-015, RN-018, CA-002 | decisiones D-01 (backfill) | SPEC §5.9
+// BRD: RN-015, RN-018, CA-002, CA-008 | decisiones D-01 (backfill), D-09 (abono parcial) | SPEC §5.9
 //
 // Lógica pura (sin Prisma, sin reloj propio): `hoy` y `ahora` se inyectan para poder
-// testearla. `app/api/arrendatarios/route.ts` ejecuta el plan dentro de su transacción.
+// testearla. `app/api/arrendatarios/route.ts` valida con `validarPrimerPago` y ejecuta el
+// plan dentro de su transacción.
 
 import { ymdEnChile } from "@/lib/negocio/semaforo";
+import type { PrimerPagoEstado } from "@/lib/validaciones/alta";
 
 export type MesAnio = { mes: number; anio: number };
 
 export type PlanAlta = {
-  /** Plata recibida al entrar (null si no hubo primer pago). */
-  abonoInicial: { monto: number; fechaAbono: Date; createdAt: Date } | null;
-  /** Confirmación del mes de entrada (null si el mes queda sin confirmar). */
+  /** Plata recibida al entrar (completo: el arriendo; parcial: lo recibido). */
+  abonoInicial: { monto: number; fechaAbono: Date; createdAt: Date };
+  /** Confirmación del mes de entrada; null con abono parcial (el mes queda sin confirmar, D-09). */
   confirmarMesEntrada: { mes: number; anio: number; monto: number; confirmadoEn: Date } | null;
   /** D-01: meses entre la entrada y hoy que se dan por pagados al registrar a alguien antiguo. */
   backfill: Array<{ mes: number; anio: number; monto: number; confirmadoEn: Date }>;
@@ -55,29 +57,30 @@ export function mesesBackfill(fechaEntrada: Date, diaPago: number, hoy: Date): M
 }
 
 /**
- * Registros que deja el alta. Hoy: si hubo primer pago (> 0) se guarda el abono y se
- * confirma el mes de entrada por ese mismo monto; el backfill D-01 confirma los meses
- * siguientes por el arriendo completo.
+ * Registros que deja el alta (RN-015):
+ * - completo: abono por el arriendo + mes de entrada confirmado + backfill D-01.
+ * - parcial: SOLO el abono por lo recibido. El mes de entrada queda sin confirmar y se
+ *   cierra como cualquier ciclo («+ Abono» y «Pagar con créditos», RN-018). D-09.
+ * Los montos ya vienen validados por `validarPrimerPago` (parcial nunca llega con backfill).
  */
 export function planAlta(args: {
-  primerPagoMonto: number | null;
+  estado: PrimerPagoEstado;
+  primerPagoMonto: number;
   monto: number;
   fechaEntrada: Date;
   diaPago: number;
   hoy: Date;
   ahora: Date;
 }): PlanAlta {
-  const { primerPagoMonto, monto, fechaEntrada, diaPago, hoy, ahora } = args;
+  const { estado, primerPagoMonto, monto, fechaEntrada, diaPago, hoy, ahora } = args;
   const entrada = mesEntrada(fechaEntrada);
-  const hayPrimerPago = primerPagoMonto !== null && primerPagoMonto > 0;
 
   return {
-    abonoInicial: hayPrimerPago
-      ? { monto: primerPagoMonto, fechaAbono: fechaEntrada, createdAt: ahora }
-      : null,
-    confirmarMesEntrada: hayPrimerPago
-      ? { mes: entrada.mes, anio: entrada.anio, monto: primerPagoMonto, confirmadoEn: fechaEntrada }
-      : null,
+    abonoInicial: { monto: primerPagoMonto, fechaAbono: fechaEntrada, createdAt: ahora },
+    confirmarMesEntrada:
+      estado === "completo"
+        ? { mes: entrada.mes, anio: entrada.anio, monto, confirmadoEn: fechaEntrada }
+        : null,
     backfill: mesesBackfill(fechaEntrada, diaPago, hoy).map(({ mes, anio }) => ({
       mes,
       anio,

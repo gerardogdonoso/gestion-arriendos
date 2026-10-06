@@ -109,6 +109,17 @@ describe("plazosVencidosRecientes — nunca avisa el pasado (RN-020)", () => {
 
     expect(plazosVencidosRecientes([entraElDiaDePago], dia(2026, 9, 5), [])).toHaveLength(1);
   });
+
+  it("alta con abono parcial (D-09): el mes de entrada queda sin PagoMensual, así que a la mañana siguiente avisa UNA vez", () => {
+    // Consecuencia aceptada por el dueño (2026-10-05): el plazo era el día de entrada y faltan $50.000.
+    const parcialHoy = arr({ fechaEntrada: dia(2026, 10, 5), fechaPagoVig: 5, pagosMensuales: pagados(2026, []) });
+
+    const manana = plazosVencidosRecientes([parcialHoy], dia(2026, 10, 6), []);
+    expect(manana.map((p) => [p.mes, p.anio])).toEqual([[10, 2026]]);
+
+    const yaAvisado = [{ arrendatarioId: parcialHoy.id, mes: 10, anio: 2026 }];
+    expect(plazosVencidosRecientes([parcialHoy], dia(2026, 10, 7), yaAvisado)).toEqual([]);
+  });
 });
 
 describe("plazosVencidosRecientes — bordes de calendario y hora de Chile", () => {

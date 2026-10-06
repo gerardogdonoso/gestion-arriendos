@@ -72,12 +72,12 @@ export default function PagarMesButton({
     }
   }
 
-  // Bloquear solo si hay abonos registrados pero no alcanzan para un mes completo.
-  // Si no hay abonos en absoluto → flujo directo "Confirmar pago" como antes.
+  // Bloquear solo si hay abonos registrados pero no alcanzan para un mes completo: el mes
+  // está "abonado", no pagado (D-09). Si no hay abonos en absoluto → "Confirmar pago" como antes.
   if (hayAbonos && !tieneCreditos) {
     return (
-      <div className="flex-1 bg-gray-100 text-gray-400 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
-        Abonos insuficientes
+      <div className="flex-1 bg-gray-100 text-gray-500 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
+        Abonado ${totalAbonos.toLocaleString("es-CL")} · faltan ${(monto - totalAbonos).toLocaleString("es-CL")}
       </div>
     );
   }

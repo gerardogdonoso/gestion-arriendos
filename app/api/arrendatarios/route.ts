@@ -1,13 +1,14 @@
 // API: GET /api/arrendatarios — lista arrendatarios
 // API: POST /api/arrendatarios — crea nuevo arrendatario
-// BRD: PR-001, RN-001, CB-007 | SPEC §4.2 §4.3
+// BRD: PR-001, RN-001, RN-015, RN-018, CB-007, CA-002, CA-008 | SPEC §4.2 §4.3
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
 import { LIMITES } from "@/lib/validaciones/limites";
-import { planAlta } from "@/lib/negocio/alta";
+import { validarPrimerPago } from "@/lib/validaciones/alta";
+import { mesesBackfill, planAlta } from "@/lib/negocio/alta";
 
 export async function GET(request: Request) {
   try {
@@ -57,7 +58,8 @@ export async function POST(request: Request) {
       fechaEntrada,
       fechaPagoOrig,
       monto,
-      primerPagoMonto, // opcional — si > 0, se registra como primer Pago
+      primerPagoEstado, // RN-015: "completo" | "parcial"
+      primerPagoMonto, // monto recibido al entrar (con "completo" puede venir vacío: es el arriendo)
     } = body;
 
     // Validaciones básicas
@@ -133,11 +135,19 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (primerPagoMonto !== null && primerPagoMonto !== undefined && primerPagoMonto < 0) {
-      return NextResponse.json(
-        { error: "El primer pago no puede ser negativo" },
-        { status: 400 }
-      );
+    const fechaEntradaDate = new Date(fechaEntrada + "T12:00:00.000Z");
+    const ahora = new Date();
+
+    // RN-015: completo = el arriendo; parcial = 0 < recibido < arriendo, y solo si el mes de
+    // entrada es el último vencido (D-09). Misma validación y mismo mensaje que el formulario.
+    const primerPago = validarPrimerPago({
+      estado: primerPagoEstado,
+      primerPagoMonto,
+      monto: montoNum,
+      mesesPorBackfill: mesesBackfill(fechaEntradaDate, Number(fechaPagoOrig), ahora).length,
+    });
+    if (!primerPago.valido) {
+      return NextResponse.json({ error: primerPago.error }, { status: 400 });
     }
 
     // RN-001 / CB-007: verificar habitación disponible
@@ -151,12 +161,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validacion.error }, { status: 409 });
     }
 
-    const fechaEntradaDate = new Date(fechaEntrada + "T12:00:00.000Z");
-
     // Qué registros de dinero deja el primer mes (lógica pura, testeada en lib/negocio/alta.test.ts).
-    const ahora = new Date();
     const plan = planAlta({
-      primerPagoMonto: primerPagoMonto === null || primerPagoMonto === undefined ? null : Number(primerPagoMonto),
+      estado: primerPago.datos.estado,
+      primerPagoMonto: primerPago.datos.monto,
       monto: montoNum,
       fechaEntrada: fechaEntradaDate,
       diaPago: Number(fechaPagoOrig),
@@ -186,13 +194,12 @@ export async function POST(request: Request) {
       });
 
       // Plata recibida al entrar
-      if (plan.abonoInicial) {
-        await tx.abono.create({
-          data: { arrendatarioId: arrendatario.id, ...plan.abonoInicial },
-        });
-      }
+      await tx.abono.create({
+        data: { arrendatarioId: arrendatario.id, ...plan.abonoInicial },
+      });
 
-      // Confirmación del mes de entrada + backfill D-01 (meses intermedios de un registro histórico)
+      // Confirmación del mes de entrada (solo con pago completo, D-09) + backfill D-01
+      // (meses intermedios de un registro histórico)
       const confirmaciones = [
         ...(plan.confirmarMesEntrada ? [plan.confirmarMesEntrada] : []),
         ...plan.backfill,

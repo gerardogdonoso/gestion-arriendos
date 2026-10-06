@@ -1,6 +1,6 @@
 # Decisiones de negocio — comportamientos INTENCIONALES
 
-**Última actualización:** 2026-09-29
+**Última actualización:** 2026-10-06
 **Fuente de verdad:** `docs/BRD.md` · complementa reglas RN con el criterio del dueño.
 
 > **Para auditorías (humanas o de agentes):** los comportamientos de este documento
@@ -21,8 +21,10 @@ cada mes intermedio entre la entrada y hoy.
 gente que ya vivía ahí implica dar por pagados los meses que efectivamente ya pagaron; si
 no, aparecerían como deudores falsos apenas se los ingresa.
 
-**Dónde:** `app/api/arrendatarios/route.ts:204-243` (bloque "Backfill automático").
-Relacionado con `RN-015` (declaración del primer mes al dar de alta).
+**Dónde:** `lib/negocio/alta.ts` (`mesesBackfill`, `planAlta`; tests en `lib/negocio/alta.test.ts`) y
+`app/api/arrendatarios/route.ts` (ejecuta el plan en la transacción).
+Relacionado con `RN-015` (declaración del primer mes al dar de alta) y con D-09: cuando hay meses
+que rellenar, el abono parcial no es opción (el primer mes se registra como pago completo).
 
 ---
 
@@ -149,6 +151,48 @@ ponerse al día con todos. El dueño lo confirmó (2026-07-21). Calza con el pag
 de `pagos-mensuales`. El BRD y el SPEC decían "tope = un mes"; se corrigieron.
 
 **Dónde:** `app/api/abonos/route.ts:57`; `app/api/abonos/[id]/route.ts:49`. Regla `RN-017`.
+
+---
+
+## D-09 · Abono parcial al dar de alta: se guarda lo recibido y el mes queda SIN confirmar
+
+**Qué hace:** al registrar un arrendatario con «Abono parcial recibido» (por ejemplo 100.000 de
+un arriendo de 150.000), el sistema crea **solo** el `Abono` de 100.000. No crea ningún
+`PagoMensual` del mes de entrada. La ficha muestra «$100.000 / $150.000» y el botón
+«Abonado $100.000 · faltan $50.000»; el mes se cierra como cualquier ciclo: «+ Abono» de 50.000
+y «Pagar con créditos» (RN-018). Con «Pago completo recibido» todo sigue igual: abono por el
+arriendo, mes de entrada confirmado y backfill D-01.
+
+**Por qué:** decisión del dueño (2026-10-05): «se marca en rojo y no queda como pagado, queda
+como abonado». Hasta ese día el alta confirmaba el mes de entrada con el monto parcial (bug
+B-005): semáforo verde, recaudación al 100 % por la foto de 100.000 y «✓ Mes pagado»; los 50.000
+que faltaban desaparecían. Es lo que exige CA-002 («el mes queda sin confirmar») y lo que CLAUDE.md
+§2 fija: el semáforo no tiene estado «parcial».
+
+**Consecuencias esperadas (no son bug):**
+- Si el día de pago es el día de entrada, la habitación queda en **rojo ese mismo día** (DA-010:
+  «vence hoy» = vencido) y a la mañana siguiente llega **un** aviso push «Venció el plazo de pago»
+  (RN-019/RN-020). El dueño no lo objetó; si lo quiere quitar, es cambiar `<` por `<=` en
+  `lib/negocio/avisos.ts` y RN-020.
+- En recaudación el mes de entrada aparece pendiente por el arriendo completo hasta que se
+  confirme (DT-003: los abonos no cuentan hasta cerrar el mes).
+- El parcial **no está disponible en un registro histórico** (fecha de entrada en un mes anterior
+  con meses que D-01 rellenaría): el backfill confirmaría los meses siguientes y el mes de entrada
+  quedaría abierto detrás, en verde («pagado» gana sobre deuda histórica) y sin botón para cerrarlo
+  hasta el mes siguiente. El formulario deshabilita la opción; el API responde 400.
+- La opción «Sin pago inicial» no vuelve: el dueño la quitó el 2026-05-18 (commit 8c4b125) y lo
+  reafirmó el 2026-10-05 («el primer pago es prerrequisito, lo cual es correcto»).
+
+**Relación con la decisión del 2026-07-19** («Abono parcial al dar de alta guarda el monto parcial
+recibido, no lo marca como pago completo»): sigue vigente y esta decisión la completa. Lo que el
+dueño confirmó entonces fue el **monto** (se guarda 100.000, no 150.000); eso se mantiene. Lo que
+aquella confirmación no cubría era si el **mes** debía quedar confirmado; el código lo confirmaba
+con la foto de 100.000 (B-005). Desde D-09 el mes queda abierto. Cambio visible: la ficha ya no
+lista «Octubre $100.000» en «Pagos confirmados»; muestra la barra y el mes se confirma al completar.
+
+**Dónde:** `lib/validaciones/alta.ts` (`validarPrimerPago`), `lib/negocio/alta.ts` (`planAlta`),
+`app/api/arrendatarios/route.ts`, `components/arrendatarios/ArrendatarioForm.tsx`,
+`components/pagos/PagarMesButton.tsx`. Reglas `RN-015`, `RN-018`; criterios `CA-002`, `CA-008`.
 
 ---
 

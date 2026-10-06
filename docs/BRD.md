@@ -1,9 +1,9 @@
 # BRD — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-04-29
-**Última actualización:** 2026-09-29
+**Última actualización:** 2026-10-06
 **Estado:** Aprobado
-**Versión:** 1.2 — Avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
+**Versión:** 1.3 — Alta con abono parcial (RN-015, CA-008) · v1.2: avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
 
 > **Antes de auditar o marcar un "bug":** varios comportamientos que se ven raros desde el
 > código son **decisiones de negocio intencionales** (backfill de meses antiguos, la multa de
@@ -95,7 +95,7 @@
 - `[RN-012]` Los abonos pueden registrarse con fecha retroactiva.
 - `[RN-013]` Un **abono** mal ingresado se puede **editar o eliminar** (`PUT`/`DELETE /api/abonos/[id]`) — es el mecanismo de corrección de un dato erróneo. Lo que **no se elimina** es un **`PagoMensual`** (la confirmación de un mes): esos solo se editan (no hay endpoint de borrado). Ver `docs/decisiones_negocio.md`.
 - `[RN-014]` Las alertas se envían por separado a cada arrendatario — no se agrupan ni mezclan.
-- `[RN-015]` Al registrar un arrendatario, el administrador puede declarar el estado del primer mes: pago completo recibido (default — el primer mes suele cobrarse por adelantado), abono parcial recibido (especificando el monto), o pendiente de pago. El abono se registra en la misma transacción que la creación del arrendatario.
+- `[RN-015]` Al registrar un arrendatario, el administrador declara el estado del primer mes: **pago completo recibido** (default — el primer mes suele cobrarse por adelantado: crea el abono por el arriendo y confirma el mes de entrada en la misma transacción) o **abono parcial recibido** (monto mayor que 0 y menor que el arriendo: crea **solo** el abono; el mes de entrada queda **sin confirmar** y se cierra como cualquier ciclo, con «+ Abono» y «Pagar con créditos», RN-018). El abono parcial solo se admite cuando el mes de entrada es el último mes vencido (no hay meses posteriores que D-01 confirme automáticamente). La opción «pendiente de pago» se retiró el 2026-05-18 (commit 8c4b125): el primer pago es prerrequisito del alta. Ver `docs/decisiones_negocio.md` D-09.
 - `[RN-016]` La penalización por prórroga permanente es irreversible una vez marcada como pagada. No se puede deshacer el pago de una penalización.
 - `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > cupo`, donde el **cupo es dinámico** = `monto × max(1, mesesImpagos)` — crece con los meses debidos para permitir ponerse al día con varios meses a la vez. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`. Ver `docs/decisiones_negocio.md` D-08.
 - `[RN-018]` **Modelo de ciclo**: los abonos se acumulan hasta cubrir el monto mensual → el admin confirma el mes (crea un `PagoMensual`) → el ciclo se reinicia. `abonosDelCiclo` solo cuenta abonos registrados después del último `PagoMensual.confirmadoEn`. Si no hay ningún `PagoMensual`, todos los abonos son del ciclo. La confirmación del mes es **siempre manual** — el admin decide cuándo cerrar el ciclo.
@@ -266,10 +266,13 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 - `[CA-007]` **Dado** que el plazo de pago de Daniel venció hoy sin pago confirmado y el administrador tiene un dispositivo registrado, **Cuando** corre el cron diario de avisos, **Entonces** el dispositivo recibe una notificación «Venció el plazo de pago» con el nombre y la habitación de Daniel, y al día siguiente no recibe otra por el mismo plazo.
   - **Verificación:** tests en `lib/negocio/avisos.test.ts` (a quién y cuándo se avisa) y `lib/push/cron.test.ts` (una sola vez). En producción: `GET /api/push/cron` con `Authorization: Bearer <CRON_SECRET>` responde `{ data: { plazos, avisados, ... } }`, y el aviso de prueba de `/avisos` llega con la app cerrada.
 
+- `[CA-008]` **Dado** que un arrendatario nuevo tiene arriendo de $150.000 y entrega $100.000 al entrar, **Cuando** el administrador lo registra con «Abono parcial recibido» y monto recibido $100.000, **Entonces** queda un abono de $100.000 y **ningún** pago mensual confirmado; la ficha muestra «$100.000 / $150.000» y el botón «Abonado $100.000 · faltan $50.000»; el semáforo sigue DA-010 (rojo si el día de pago ya llegó); con «+ Abono» de $50.000 y «Pagar con créditos» el mes se confirma por $150.000.
+  - **Verificación:** `lib/negocio/alta.test.ts` (parcial ⇒ `confirmarMesEntrada === null` y el abono queda en el ciclo) y `lib/validaciones/alta.test.ts` (0 < recibido < monto; sin parcial en registro histórico). En producción, consulta de solo lectura: 1 `Abono` y 0 `PagoMensual` del mes de entrada.
+
 ---
 
 ## §15. Trazabilidad
 
 | Objetivo | Procesos | Reglas | Criterios de aceptación |
 |----------|----------|--------|------------------------|
-| OB-001 | PR-001 a PR-010, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-021 | CA-001 a CA-007 |
+| OB-001 | PR-001 a PR-010, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-021 | CA-001 a CA-008 |

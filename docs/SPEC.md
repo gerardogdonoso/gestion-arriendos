@@ -1,7 +1,7 @@
 # SPEC técnico — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-05-16
-**Última actualización:** 2026-09-29
+**Última actualización:** 2026-10-06
 **Estado:** Actualizado — refleja implementación desplegada en producción
 **Fuente de verdad:** `docs/BRD.md`
 **Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
@@ -108,12 +108,13 @@ type HabitacionVista = {
 | Fecha de entrada | date | requerido, permite fechas futuras (arrendatario que aún no llega) |
 | Día de pago | solo lectura (derivado) | No se ingresa: se deriva del día de la fecha de entrada y se muestra como texto. El backend exige que coincida con el día de entrada (límite 1-31) |
 | Monto mensual | number | requerido, > 0 |
+| Estado del primer mes | radio + monto | requerido: «Pago completo recibido» (default) o «Abono parcial recibido» con el campo «Monto recibido» (0 < recibido < monto; `validarPrimerPago`, mismo mensaje que el API). En registro histórico (D-01) la opción parcial se deshabilita |
 
 **Comportamiento:**
 - Si viene con `?habitacion=N` en la URL → el campo habitación se pre-llena y deshabilita
 - Al enviar: `POST /api/arrendatarios`
 - Error si habitación ocupada (RN-001, CB-007): mostrar mensaje "Habitación ocupada. Da de baja al arrendatario actual primero."
-- Éxito: redirigir a `/` con toast "Arrendatario registrado"
+- Éxito: pago completo → redirigir a `/`; abono parcial → redirigir a `/arrendatarios/[id]` (ahí se ve «$100.000 / $150.000» y «+ Abono»)
 
 **Componentes usados:** `<ArrendatarioForm>`
 
@@ -360,14 +361,14 @@ type Props = {
 ```ts
 // components/arrendatarios/ArrendatarioForm.tsx
 type Props = {
+  habitacionesLibres: { piso: number; habitacion: number }[]
   habitacionPreseleccionada?: number
-  habitacionesLibres: number[]
-  onSuccess: (id: number) => void
+  pisoPreseleccionado?: number
 }
 ```
-- Client Component
-- Manejo de errores inline (no toast) para errores de campo
-- Toast para errores de servidor
+- Client Component; errores inline (no toast)
+- Primer mes (RN-015): radio `primerPagoEstado` («completo» | «parcial»). Con «parcial» aparece el campo «Monto recibido» con su propia etiqueta (fuera de la opción, para que no pase desapercibido) y un aviso en vivo: «de $150.000 → quedarán pendientes $50.000», o el error en rojo. Valida con `validarPrimerPago` (`lib/validaciones/alta.ts`), la misma función que usa el API. En registro histórico (`mesesBackfill(...) > 0`, D-01) la opción parcial se deshabilita y, si cambia la fecha de entrada, el estado vuelve a «completo».
+- Envía `primerPagoEstado` y `primerPagoMonto`; tras un abono parcial navega a la ficha del arrendatario.
 
 ---
 
@@ -601,7 +602,8 @@ Lista arrendatarios activos (para selects y listas).
   fechaEntrada: string         // ISO date
   fechaPagoOrig: number        // día 1-31; debe coincidir con el día de fechaEntrada
   monto: number
-  primerPagoMonto?: number     // RN-015: si > 0, se registra como primer Pago
+  primerPagoEstado: "completo" | "parcial"  // RN-015 (obligatorio; sin él → 400)
+  primerPagoMonto?: number     // recibido al entrar; con "completo" puede omitirse (= monto)
   // + identidad/contacto (ver route.ts:43-60): tipoIdentificacion (requerido);
   //   identificacion y direccion (obligatorias si tipoIdentificacion === "rut");
   //   nombreEmergencia, telefonoEmergencia (opcionales)
@@ -611,9 +613,14 @@ Lista arrendatarios activos (para selects y listas).
 // - fechaPagoOrig entre 1 y 31 (LIMITES.DIA_PAGO_MAX) y === día de fechaEntrada → 400 si no
 // - tipoIdentificacion requerido; si "rut": identificacion válida + direccion → 400 si falta
 // - (NO valida que fechaEntrada no sea futura; el formulario las permite)
+// - primerPagoEstado/primerPagoMonto (RN-015, lib/validaciones/alta.ts:validarPrimerPago):
+//   "completo" → el abono es el monto; "parcial" → 0 < recibido < monto y sin meses de
+//   backfill (D-09). Si no cumple → 400 con el mensaje de la regla.
 // Nota: fechaPagoVig = fechaPagoOrig al crear
-// Si primerPagoMonto > 0: se crea un Pago en transacción atómica
-//   con mes/anio = mes/anio de fechaEntrada
+// Efectos (lib/negocio/alta.ts:planAlta, en UNA transacción): siempre un Abono por lo
+//   recibido (fechaAbono = fechaEntrada a las 12:00Z). "completo": además PagoMensual del
+//   mes de entrada por el arriendo + backfill D-01. "parcial": NINGÚN PagoMensual — el mes
+//   queda sin confirmar (D-09, CA-008).
 // Response: { data: { id } }
 ```
 
@@ -1109,7 +1116,7 @@ export function parseMonto(value: string): number
 
 ### 5.7 `lib/validaciones/*` — Validadores deterministas
 
-Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Hoy `lib/validaciones/pagos.ts` exporta **solo** `validarHabitacionDisponible` (RN-001); tests en `lib/validaciones/pagos.test.ts`.
+Funciones puras testeables. Cada una es input → `{ valido: boolean; error?: string }` (sin side-effects, sin lectura a DB). Hoy: `lib/validaciones/pagos.ts` (`validarHabitacionDisponible`, RN-001), `lib/validaciones/push.ts` (`validarSuscripcion`, DA-017) y `lib/validaciones/alta.ts` (`validarPrimerPago`, RN-015); tests en `lib/validaciones/*.test.ts`.
 
 ```ts
 // RN-011 / RN-012: los abonos NO tienen mes de destino y admiten fecha retroactiva.
@@ -1136,6 +1143,19 @@ validarHabitacionDisponible(
 // Pseudocódigo:
 //   si existe (p, h) en ocupadas con p==piso && h==habitacion → ocupada
 //   error debe contener "ocupada" y "RN-001" para trazabilidad
+```
+
+```ts
+// RN-015: primer mes al dar de alta. Se usa en el formulario y en POST /api/arrendatarios.
+// Implementación: lib/validaciones/alta.ts
+validarPrimerPago(input: {
+  estado: unknown;            // "completo" | "parcial" (cualquier otra cosa → inválido)
+  primerPagoMonto: unknown;   // recibido; con "completo" puede venir vacío (= monto)
+  monto: number;              // arriendo ya validado contra LIMITES
+  mesesPorBackfill: number;   // meses que D-01 confirmaría (mesesBackfill(...).length)
+}): { valido: true; datos: { estado; monto } } | { valido: false; error: string }
+// Reglas: completo → monto del abono = arriendo; parcial → 0 < recibido < arriendo y
+//   mesesPorBackfill === 0 (D-09). Todo error cita RN-015 (y D-01 cuando aplica).
 ```
 
 **Patrón obligatorio para nuevos validadores**:
@@ -1193,6 +1213,25 @@ enviarAvisosDeVencimiento(plazos, { suscripciones, reservar, liberar, eliminarSu
 // dañados, porque Apple retira el permiso si un push no se muestra. En iPhone las notificaciones web NO admiten
 // botones de acción (`Notification.actions` sin soporte en Safari iOS, MDN browser-compat-data): se descartan
 // tocándolas (abren la ficha de la persona) o deslizándolas.
+```
+
+### 5.9 `lib/negocio/alta.ts` *(nuevo en v1.3)*
+
+**BRD:** RN-015, RN-018, CA-002, CA-008 · decisiones D-01, D-09 · Puro, sin DB; tests en `lib/negocio/alta.test.ts`.
+
+```ts
+mesEntrada(fechaEntrada: Date): { mes, anio }                 // en fecha de Chile (la ruta guarda 12:00Z)
+mesesBackfill(fechaEntrada: Date, diaPago: number, hoy: Date): { mes, anio }[]
+// D-01: del mes siguiente a la entrada hasta el anterior a hoy, más el mes en curso si su
+// día de pago ya llegó. `hoy` se lee con getters UTC (igual que el servidor de Vercel).
+
+planAlta({ estado, primerPagoMonto, monto, fechaEntrada, diaPago, hoy, ahora }): PlanAlta
+// PlanAlta = { abonoInicial: { monto, fechaAbono, createdAt },
+//              confirmarMesEntrada: { mes, anio, monto, confirmadoEn } | null,
+//              backfill: { mes, anio, monto, confirmadoEn }[] }
+// completo → abono por el arriendo + mes de entrada confirmado + backfill.
+// parcial  → SOLO el abono por lo recibido; confirmarMesEntrada = null (D-09).
+// La ruta POST /api/arrendatarios valida con validarPrimerPago y ejecuta el plan en su transacción.
 ```
 
 ---
@@ -1255,11 +1294,13 @@ VAPID_SUBJECT=<url https o mailto:>   # opcional; por defecto usa el dominio de 
 Admin toca habitación libre en grilla
   → Navega a /arrendatarios/nuevo?habitacion=7
   → Formulario con habitación pre-llenada
-  → Admin completa: nombre, teléfono, fecha entrada, día pago, monto
+  → Admin completa: nombre, teléfono, fecha entrada, monto (el día de pago se deriva)
+  → Elige el estado del primer mes (RN-015): pago completo, o abono parcial + monto recibido
   → POST /api/arrendatarios
-  → Backend: valida habitación libre, crea registro
-  → Éxito: redirect a /, toast "Arrendatario registrado"
-  → Habitación 7 aparece en color según estado
+  → Backend: valida habitación libre y el primer mes (validarPrimerPago); planAlta decide
+    los registros; en una transacción crea el arrendatario, el abono y las confirmaciones
+  → Éxito: completo → redirect a / (habitación 7 en color según estado);
+           parcial → redirect a la ficha (barra $recibido / $monto, «+ Abono»)
 ```
 
 ### 7.2 Registrar abono y confirmar mes
@@ -1324,6 +1365,7 @@ Admin abre /arrendatarios/[id]
 | RN-011 / CB-002 | "No se pueden registrar pagos de meses futuros" |
 | RN-013 / CB-006 | Un **pago mensual confirmado** no se elimina, solo se edita. Un **abono** sí se puede corregir (editar o eliminar). |
 | CB-007 (cambio habitación) | "La habitación N está ocupada" |
+| RN-015 (primer mes) | "Indica el monto recibido, mayor que $0 (RN-015)" · "El abono parcial debe ser menor que $150.000. Si recibiste el mes completo, elige \"Pago completo recibido\" (RN-015)" · "Con fecha de entrada en un mes anterior el primer mes se registra como pago completo: los meses siguientes se marcan pagados automáticamente (RN-015, D-01)" |
 
 ### Estados vacíos
 - Grilla sin arrendatarios: "No hay arrendatarios registrados. Toca una habitación para agregar el primero."
@@ -1355,4 +1397,4 @@ Orden recomendado para construir de adentro hacia afuera, validando en Vercel en
 
 ---
 
-*Spec generado el 2026-05-16, actualizado el 2026-09-29. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*
+*Spec generado el 2026-05-16, actualizado el 2026-10-06. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*

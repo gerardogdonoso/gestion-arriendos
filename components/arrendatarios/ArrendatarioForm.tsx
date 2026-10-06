@@ -1,15 +1,26 @@
 "use client";
 
 // Formulario nuevo arrendatario
-// BRD: PR-001, RN-001, RN-002, CB-007 | SPEC §3.4
+// BRD: PR-001, RN-001, RN-002, RN-015, CB-007 | SPEC §3.4
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { validarRut } from "@/lib/negocio/rut";
 import { soloDigitos, formatearMonto, parseMonto, formatearRut, fechaHoyLocal } from "@/lib/negocio/formato";
+import { mesesBackfill } from "@/lib/negocio/alta";
 import { LIMITES } from "@/lib/validaciones/limites";
+import { validarPrimerPago } from "@/lib/validaciones/alta";
 
 type HabitacionLibre = { piso: number; habitacion: number };
+
+const clp = (n: number) => `$${n.toLocaleString("es-CL")}`;
+
+// D-01: meses posteriores a la entrada que se confirmarían automáticamente (registro histórico).
+// Misma función que usa el servidor, para que el formulario y el API decidan igual.
+function mesesPorBackfillDe(fechaEntrada: string, diaPago: number): number {
+  if (!fechaEntrada) return 0;
+  return mesesBackfill(new Date(fechaEntrada + "T12:00:00.000Z"), diaPago, new Date()).length;
+}
 
 type Props = {
   habitacionesLibres: HabitacionLibre[];
@@ -51,13 +62,34 @@ export default function ArrendatarioForm({
     .map((h) => h.habitacion);
   const [rutError, setRutError] = useState<string | null>(null);
 
+  // Primer mes (RN-015). En un registro histórico (D-01) solo cabe el pago completo.
+  const montoMensual = parseMonto(form.monto);
+  const mesesPorBackfill = mesesPorBackfillDe(form.fechaEntrada, Number(form.fechaPagoOrig));
+  const esHistorico = mesesPorBackfill > 0;
+  const recibidoParcial = parseMonto(form.primerPagoMontoParcial);
+  const avisoParcial = (() => {
+    if (!montoMensual) return { texto: "Primero indica el monto mensual", esError: false };
+    if (!recibidoParcial) return { texto: `de ${clp(montoMensual)} — indica cuánto recibiste`, esError: false };
+    const r = validarPrimerPago({ estado: "parcial", primerPagoMonto: recibidoParcial, monto: montoMensual, mesesPorBackfill });
+    return r.valido
+      ? { texto: `de ${clp(montoMensual)} → quedarán pendientes ${clp(montoMensual - recibidoParcial)}`, esError: false }
+      : { texto: r.error, esError: true };
+  })();
+
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) {
     const { name, value } = e.target;
     if (name === "fechaEntrada" && value) {
       const dia = new Date(value + "T12:00:00").getDate();
-      setForm((prev) => ({ ...prev, fechaEntrada: value, fechaPagoOrig: dia.toString() }));
+      // Si la fecha nueva convierte el alta en registro histórico, el parcial deja de ser opción.
+      const historico = mesesPorBackfillDe(value, dia) > 0;
+      setForm((prev) => ({
+        ...prev,
+        fechaEntrada: value,
+        fechaPagoOrig: dia.toString(),
+        ...(historico && { primerPagoEstado: "completo" as const, primerPagoMontoParcial: "" }),
+      }));
     } else if (name === "piso") {
       setForm((prev) => ({ ...prev, piso: value, habitacion: "" }));
     } else if (name === "monto" || name === "primerPagoMontoParcial") {
@@ -109,19 +141,17 @@ export default function ArrendatarioForm({
       return;
     }
 
-    // Calcular primerPagoMonto según opción elegida
-    const montoNum = parseMonto(form.monto);
-    let primerPagoMonto: number | null = null;
-    if (form.primerPagoEstado === "completo") {
-      primerPagoMonto = montoNum;
-    } else if (form.primerPagoEstado === "parcial") {
-      const parcial = parseMonto(form.primerPagoMontoParcial);
-      if (!parcial || parcial <= 0) {
-        setError("Indica el monto del abono parcial");
-        setLoading(false);
-        return;
-      }
-      primerPagoMonto = parcial;
+    // Primer mes (RN-015): la misma validación que el servidor, con el mismo mensaje.
+    const primerPago = validarPrimerPago({
+      estado: form.primerPagoEstado,
+      primerPagoMonto: form.primerPagoEstado === "parcial" ? recibidoParcial : montoMensual,
+      monto: montoMensual,
+      mesesPorBackfill,
+    });
+    if (!primerPago.valido) {
+      setError(primerPago.error);
+      setLoading(false);
+      return;
     }
 
     try {
@@ -140,8 +170,9 @@ export default function ArrendatarioForm({
           habitacion: Number(form.habitacion),
           fechaEntrada: form.fechaEntrada,
           fechaPagoOrig: Number(form.fechaPagoOrig),
-          monto: montoNum,
-          primerPagoMonto,
+          monto: montoMensual,
+          primerPagoEstado: primerPago.datos.estado,
+          primerPagoMonto: primerPago.datos.monto,
         }),
       });
 
@@ -152,7 +183,8 @@ export default function ArrendatarioForm({
         return;
       }
 
-      router.push("/");
+      // Tras un abono parcial se abre la ficha: ahí se ve «$100.000 / $150.000» y el botón «+ Abono».
+      router.push(primerPago.datos.estado === "parcial" ? `/arrendatarios/${data.data.id}` : "/");
       router.refresh();
     } catch {
       setError("Error de conexión. Intenta de nuevo.");
@@ -429,19 +461,12 @@ export default function ArrendatarioForm({
 
       {/* Estado del primer mes */}
       <div className="border-t border-gray-200 pt-4">
-        {(() => {
-          const hoy = new Date();
-          const entrada = form.fechaEntrada ? new Date(form.fechaEntrada + "T12:00:00") : null;
-          const esHistorico = entrada
-            ? entrada.getFullYear() < hoy.getFullYear() ||
-              (entrada.getFullYear() === hoy.getFullYear() && entrada.getMonth() < hoy.getMonth())
-            : false;
-          return esHistorico ? (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-3 text-xs text-blue-800">
-              Registro histórico — los pagos anteriores se pueden agregar desde el detalle del arrendatario usando "Registrar abono".
-            </div>
-          ) : null;
-        })()}
+        {esHistorico && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-3 text-xs text-blue-800">
+            Registro histórico: los meses entre la fecha de entrada y hoy se marcarán como pagados
+            automáticamente. El primer mes se registra como pago completo.
+          </div>
+        )}
         <label className={labelClass}>Estado del primer mes *</label>
         <p className="text-xs text-gray-500 mb-2">
           La práctica común es cobrar el mes al ingresar
@@ -465,34 +490,54 @@ export default function ArrendatarioForm({
               </div>
             </div>
           </label>
-          <label className="flex items-start gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+          <label
+            className={`flex items-start gap-2 p-3 border border-gray-300 rounded-lg ${
+              esHistorico ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-gray-50"
+            }`}
+          >
             <input
               type="radio"
               name="primerPagoEstado"
               value="parcial"
               checked={form.primerPagoEstado === "parcial"}
               onChange={handleChange}
+              disabled={esHistorico}
               className="mt-0.5"
             />
             <div className="flex-1">
               <div className="font-medium text-sm">Abono parcial recibido</div>
-              {form.primerPagoEstado === "parcial" && (
-                <div className="mt-2">
-                  <input
-                    name="primerPagoMontoParcial"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={11}
-                    value={form.primerPagoMontoParcial}
-                    onChange={handleChange}
-                    placeholder="Monto del abono"
-                    className={inputClass}
-                  />
-                </div>
-              )}
+              <div className="text-xs text-gray-500 mt-0.5">
+                {esHistorico
+                  ? "No disponible en un registro histórico"
+                  : "El mes quedará sin confirmar; se cierra desde la ficha con «+ Abono» y «Pagar con créditos»"}
+              </div>
             </div>
           </label>
         </div>
+
+        {/* Monto recibido — fuera de la opción, con su propia etiqueta, para que no pase desapercibido */}
+        {form.primerPagoEstado === "parcial" && !esHistorico && (
+          <div className="mt-3">
+            <label htmlFor="primerPagoMontoParcial" className={labelClass}>
+              Monto recibido (CLP) *
+            </label>
+            <input
+              id="primerPagoMontoParcial"
+              name="primerPagoMontoParcial"
+              type="text"
+              inputMode="numeric"
+              required
+              maxLength={11}
+              value={form.primerPagoMontoParcial}
+              onChange={handleChange}
+              placeholder="Ej: 100.000"
+              className={`${inputClass} ${avisoParcial.esError ? "border-red-400 focus:ring-red-400" : ""}`}
+            />
+            <p className={`text-xs mt-1 ${avisoParcial.esError ? "text-red-600" : "text-gray-600"}`}>
+              {avisoParcial.texto}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Error */}

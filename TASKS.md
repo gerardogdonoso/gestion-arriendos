@@ -19,9 +19,14 @@
 - [ ] **TASK-4** Aviso push al celular cuando vence el plazo de pago (service worker, dispositivos registrados, cron diario propio, una sola vez por plazo) · Implementa: [AL-009, PR-009, PR-010, RN-019, RN-020, RN-021, DA-017, DA-018, CE-006, CA-007] (C-6) · Ver `docs/DECISION-LEDGER.md` DT-005
       DoD: `npx vitest run` en verde con los tests de avisos; en el iPhone del dueño (app instalada en la pantalla de inicio) se activan los avisos y el aviso de prueba llega con la app cerrada; al vencer un plazo real llega una sola notificación
 
+## Milestone 4 — Alta con abono parcial
+- [ ] **TASK-5** Registrar un arrendatario que entrega parte del arriendo al entrar: el abono se guarda por lo recibido y el mes de entrada queda sin confirmar (abonado, no pagado); validación `0 < recibido < monto` compartida entre formulario y API; campo «Monto recibido» visible; cierre de la fuga del abono inicial en el alta completa · Implementa: [RN-015, RN-017, RN-018, CA-002, CA-008] (C-6) · Ver `docs/decisiones_negocio.md` D-09 y `docs/BUG-LEDGER.md` B-005
+      DoD: `npx vitest run` en verde con los tests de `lib/negocio/alta.test.ts`, `lib/validaciones/alta.test.ts` y `lib/negocio/abonos.test.ts`; desplegado; el dueño registra al arrendatario real con 100.000 de 150.000 y en la base (solo lectura) queda 1 `Abono` y 0 `PagoMensual` del mes de entrada
+
 ## Estado  [C-1: única fuente del estado vivo; CLAUDE.md solo apunta aquí]
 - App **en producción y verificada** (Vercel, deploy Ready). B-004 (baja y recaudación esperada) desplegado en el commit 8435c2b (69/69 tests en ese commit).
 - **TASK-4 (avisos push al celular):** desplegado (commit 5db6495; 156/156 tests; migración, claves y cron verificados en producción). El dueño registró su iPhone (2026-09-30). Los avisos reales de 1-4 y 1-5, reenviados a mano el 2-oct (17:07), SÍ se mostraron como notificaciones en el iPhone (lo confirmó el dueño). Antes no se habían visto (1-oct 09:44 y pruebas del 30-sep); causa sin comprobar (sospecha: la app estaba abierta en pantalla). Falta: ver un aviso que llegue SOLO por el cron programado (el 5-oct vencen ~9 plazos a la vez). Recién ahí se marca `[x]`.
+- **TASK-5 (alta con abono parcial):** código y tests listos en local (2026-10-06), pendiente de deploy y de la prueba real del dueño.
 - Cerrado esta sesión: 2 bugs de recaudación (B-001, B-002), baja con `fechaBaja`, habitación 19, auditoría de documentación.
 - Pendiente principal: **TASK-1** (precio por mes). TASK-2 corre en una sesión en paralelo.
 
