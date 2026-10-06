@@ -60,7 +60,7 @@ export function mesesBackfill(fechaEntrada: Date, diaPago: number, hoy: Date): M
  * Registros que deja el alta (RN-015):
  * - completo: abono por el arriendo + mes de entrada confirmado + backfill D-01.
  * - parcial: SOLO el abono por lo recibido. El mes de entrada queda sin confirmar y se
- *   cierra como cualquier ciclo («+ Abono» y «Pagar con créditos», RN-018). D-09.
+ *   cierra como cualquier ciclo («+ Abono» y «Pagar con abono», RN-018). D-09.
  * Los montos ya vienen validados por `validarPrimerPago` (parcial nunca llega con backfill).
  */
 export function planAlta(args: {

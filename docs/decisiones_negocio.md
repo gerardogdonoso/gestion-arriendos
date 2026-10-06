@@ -164,10 +164,10 @@ de `pagos-mensuales`. El BRD y el SPEC decían "tope = un mes"; se corrigieron.
 
 **Qué hace:** al registrar un arrendatario con «Abono parcial recibido» (por ejemplo 100.000 de
 un arriendo de 150.000), el sistema crea **solo** el `Abono` de 100.000. No crea ningún
-`PagoMensual` del mes de entrada. La ficha muestra «$100.000 / $150.000» y el botón
-«Abonado $100.000 · faltan $50.000»; el mes se cierra como cualquier ciclo: «+ Abono» de 50.000
-y «Pagar con créditos» (RN-018). Con «Pago completo recibido» todo sigue igual: abono por el
-arriendo, mes de entrada confirmado y backfill D-01.
+`PagoMensual` del mes de entrada. La ficha muestra «$100.000 / $150.000» y el botón gris
+«Pagar con abono» (bloqueado: los abonos aún no alcanzan); el mes se cierra como cualquier ciclo:
+«+ Abono» de 50.000 y el mismo botón, ya verde (RN-018). Con «Pago completo recibido» todo sigue
+igual: abono por el arriendo, mes de entrada confirmado y backfill D-01.
 
 **Por qué:** decisión del dueño (2026-10-05): «se marca en rojo y no queda como pagado, queda
 como abonado». Hasta ese día el alta confirmaba el mes de entrada con el monto parcial (bug
@@ -195,6 +195,11 @@ dueño confirmó entonces fue el **monto** (se guarda 100.000, no 150.000); eso 
 aquella confirmación no cubría era si el **mes** debía quedar confirmado; el código lo confirmaba
 con la foto de 100.000 (B-005). Desde D-09 el mes queda abierto. Cambio visible: la ficha ya no
 lista «Octubre $100.000» en «Pagos confirmados»; muestra la barra y el mes se confirma al completar.
+
+**Nota (2026-10-06, nombre del botón):** el gris decía «Abonado $100.000 · faltan $50.000»; el dueño
+lo pidió más corto y pasó a «Pagar con abono», el mismo nombre del botón verde (con abonos
+registrados se llama así; sin abonos sigue «Confirmar pago»). Los montos ya salen en la barra de la
+ficha. Antes el verde decía «Pagar con créditos».
 
 **Dónde:** `lib/validaciones/alta.ts` (`validarPrimerPago`), `lib/negocio/alta.ts` (`planAlta`),
 `app/api/arrendatarios/route.ts`, `components/arrendatarios/ArrendatarioForm.tsx`,

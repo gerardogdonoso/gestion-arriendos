@@ -1,8 +1,8 @@
 "use client";
 
 // Botón para confirmar el pago del mes.
-// Si hay abonos suficientes → "Pagar con abonos"
-// Si no → "Confirmar pago"
+// Sin abonos → "Confirmar pago" (verde).
+// Con abonos → "Pagar con abono": gris mientras no alcanzan para un mes completo, verde cuando sí.
 // El admin siempre decide cuándo cerrar el mes.
 
 import { useState } from "react";
@@ -73,11 +73,12 @@ export default function PagarMesButton({
   }
 
   // Bloquear solo si hay abonos registrados pero no alcanzan para un mes completo: el mes
-  // está "abonado", no pagado (D-09). Si no hay abonos en absoluto → "Confirmar pago" como antes.
+  // está "abonado", no pagado (D-09). Los montos ya salen en la barra de la ficha, así que el
+  // botón lleva solo su nombre corto. Si no hay abonos en absoluto → "Confirmar pago" como antes.
   if (hayAbonos && !tieneCreditos) {
     return (
       <div className="flex-1 bg-gray-100 text-gray-500 text-sm font-medium py-2.5 rounded-lg text-center cursor-not-allowed">
-        Abonado ${totalAbonos.toLocaleString("es-CL")} · faltan ${(monto - totalAbonos).toLocaleString("es-CL")}
+        Pagar con abono
       </div>
     );
   }
@@ -89,7 +90,7 @@ export default function PagarMesButton({
         disabled={loading}
         className="flex-1 bg-green-600 text-white text-sm font-medium py-2.5 rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
-        {loading ? "Confirmando..." : hayAbonos ? "Pagar con créditos" : "Confirmar pago"}
+        {loading ? "Confirmando..." : hayAbonos ? "Pagar con abono" : "Confirmar pago"}
       </button>
       {error && (
         <div className="absolute -mt-12 bg-red-50 border border-red-200 rounded px-2 py-1 text-xs text-red-700">

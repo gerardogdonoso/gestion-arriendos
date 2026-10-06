@@ -403,13 +403,17 @@ type Props = {
   mesActual: number
   anioActual: number
   mesYaPagado: boolean
+  esAlDia: boolean
   totalAbonos: number   // creditoCiclo
   monto: number
 }
 ```
 - Si `mesYaPagado`: muestra `"✓ Mes pagado"` (gris, disabled)
-- Si `totalAbonos >= monto`: muestra `"Pagar con abonos"` (verde) → `POST /api/pagos-mensuales`
-- Si `totalAbonos < monto`: muestra `"Confirmar pago"` (verde) → mismo endpoint
+- Si `esAlDia` (`al_dia` o `pendiente`: aún no vence): muestra `"Al día"` (gris, disabled)
+- Si hay abonos (`totalAbonos > 0`) pero `totalAbonos < monto`: muestra `"Pagar con abono"` (gris,
+  disabled; el mes está abonado, no pagado — D-09)
+- Si `totalAbonos >= monto`: muestra `"Pagar con abono"` (verde) → `POST /api/pagos-mensuales`
+- Si no hay abonos: muestra `"Confirmar pago"` (verde) → mismo endpoint
 
 ### 3.5c `<PagosConfirmadosLista>`
 
@@ -1317,8 +1321,8 @@ Admin toca habitación en grilla (🟡 pendiente o 🔴 vencido)
   → Formulario: monto=150000, fecha=hoy
   → POST /api/abonos
   → Barra llena: $150.000 / $150.000 (verde)
-  → Botón izquierdo cambia a "Pagar con abonos"
-  → Admin toca "Pagar con abonos"
+  → Botón izquierdo cambia a "Pagar con abono"
+  → Admin toca "Pagar con abono"
   → POST /api/pagos-mensuales { mes, anio }
   → Semáforo → 🟢, botón → "✓ Mes pagado"
   → Ciclo reinicia: creditoCiclo = $0

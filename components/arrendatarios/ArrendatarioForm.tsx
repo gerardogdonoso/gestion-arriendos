@@ -509,7 +509,7 @@ export default function ArrendatarioForm({
               <div className="text-xs text-gray-500 mt-0.5">
                 {esHistorico
                   ? "No disponible en un registro histórico"
-                  : "El mes quedará sin confirmar; se cierra desde la ficha con «+ Abono» y «Pagar con créditos»"}
+                  : "El mes quedará sin confirmar; se cierra desde la ficha con «+ Abono» y «Pagar con abono»"}
               </div>
             </div>
           </label>

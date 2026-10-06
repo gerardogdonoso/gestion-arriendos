@@ -1,6 +1,11 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
+## 2026-10-06 — Botón de la ficha: «Pagar con abono» en vez del texto con montos (D-09)
+- Qué: con abonos registrados el botón se llama «Pagar con abono» (gris y bloqueado mientras los abonos no alcanzan para el mes; verde cuando alcanzan); sin abonos sigue «Confirmar pago» (verde). Reemplaza «Abonado $100.000 · faltan $50.000» (gris) y «Pagar con créditos» (verde). Mismo nombre en el aviso del formulario de alta, BRD (RN-015, CA-008), D-09, handoff y SPEC §3.5b/§7.2 (que además se corrigió: describía estados que el botón ya no tenía).
+- Por qué: pedido del dueño: el texto con montos era muy largo para el botón y los montos ya salen en la barra de la ficha; «cuando hay abono registrado cambia el label a pagar con abono, y sin abono se llama confirmar pago».
+- Verificado: solo cambian textos (sin cambio de lógica); `npx tsc --noEmit` OK; 198/198 tests; puerta de docs VERDE. Pendiente: verlo en pantalla (no se renderizó) y commit/deploy con el OK del dueño.
+
 ## 2026-10-06 — Alta con abono parcial: el mes queda abonado, no pagado (B-005, B-006, D-09)
 - Qué: al registrar un arrendatario con «Abono parcial recibido» (100.000 de 150.000) se guarda solo el abono; el mes de entrada queda sin confirmar (rojo si el día de pago ya llegó) y se cierra desde la ficha con «+ Abono» y «Pagar con créditos». Campo «Monto recibido» con etiqueta propia y aviso en vivo («de $150.000 → quedarán pendientes $50.000»); validación `0 < recibido < monto` compartida entre formulario y API (`lib/validaciones/alta.ts`); la lógica del alta y el backfill D-01 viven en `lib/negocio/alta.ts`; el botón de la ficha dice «Abonado $100.000 · faltan $50.000»; el parcial no está disponible en registro histórico. En el alta completa, el abono inicial y la confirmación del mes llevan el mismo instante, así el abono ya no vuelve a contar en el ciclo siguiente. Commits fbabd1b (refactor), 2f3980c (B-005), 193e800 (B-006).
 - Por qué: el dueño iba a registrar a alguien que paga 100.000 de 150.000 y el sistema dejaba el mes como pagado con 100.000 (los 50.000 desaparecían de todas partes), y el campo del monto era fácil de pasar por alto. Decisión del dueño (2026-10-05): «se marca en rojo y no queda como pagado, queda como abonado».
