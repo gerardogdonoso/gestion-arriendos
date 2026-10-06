@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
 import { LIMITES } from "@/lib/validaciones/limites";
+import { planAlta } from "@/lib/negocio/alta";
 
 export async function GET(request: Request) {
   try {
@@ -152,7 +153,18 @@ export async function POST(request: Request) {
 
     const fechaEntradaDate = new Date(fechaEntrada + "T12:00:00.000Z");
 
-    // Transacción atómica: crear Arrendatario + opcional Pago inicial
+    // Qué registros de dinero deja el primer mes (lógica pura, testeada en lib/negocio/alta.test.ts).
+    const ahora = new Date();
+    const plan = planAlta({
+      primerPagoMonto: primerPagoMonto === null || primerPagoMonto === undefined ? null : Number(primerPagoMonto),
+      monto: montoNum,
+      fechaEntrada: fechaEntradaDate,
+      diaPago: Number(fechaPagoOrig),
+      hoy: ahora,
+      ahora,
+    });
+
+    // Transacción atómica: crear Arrendatario + abono inicial + confirmaciones de mes
     const nuevo = await prisma.$transaction(async (tx) => {
       const arrendatario = await tx.arrendatario.create({
         data: {
@@ -173,73 +185,26 @@ export async function POST(request: Request) {
         },
       });
 
-      // Si hay primer pago, registrar como abono y confirmar el mes de entrada
-      if (primerPagoMonto && primerPagoMonto > 0) {
+      // Plata recibida al entrar
+      if (plan.abonoInicial) {
         await tx.abono.create({
-          data: {
-            arrendatarioId: arrendatario.id,
-            monto: Number(primerPagoMonto),
-            fechaAbono: fechaEntradaDate,
-          },
-        });
-        await tx.pagoMensual.upsert({
-          where: {
-            arrendatarioId_mes_anio: {
-              arrendatarioId: arrendatario.id,
-              mes: fechaEntradaDate.getMonth() + 1,
-              anio: fechaEntradaDate.getFullYear(),
-            },
-          },
-          create: {
-            arrendatarioId: arrendatario.id,
-            mes: fechaEntradaDate.getMonth() + 1,
-            anio: fechaEntradaDate.getFullYear(),
-            monto: Number(primerPagoMonto),
-            confirmadoEn: fechaEntradaDate,
-          },
-          update: {},
+          data: { arrendatarioId: arrendatario.id, ...plan.abonoInicial },
         });
       }
 
-      // Backfill automático: si fechaEntrada está en un mes anterior al actual,
-      // confirmar pagos mensuales para todos los meses intermedios.
-      const hoy = new Date();
-      const entryYear = fechaEntradaDate.getFullYear();
-      const entryMonth = fechaEntradaDate.getMonth() + 1;
-      const currentYear = hoy.getFullYear();
-      const currentMonth = hoy.getMonth() + 1;
-
-      let bfYear = entryYear;
-      let bfMonth = entryMonth + 1;
-      if (bfMonth > 12) { bfMonth = 1; bfYear++; }
-
-      const incluirMesActual = hoy.getDate() >= Number(fechaPagoOrig);
-
-      while (
-        bfYear < currentYear ||
-        (bfYear === currentYear && bfMonth < currentMonth) ||
-        (incluirMesActual && bfYear === currentYear && bfMonth === currentMonth)
-      ) {
-        const bfFecha = new Date(bfYear, bfMonth - 1, arrendatario.fechaPagoOrig);
+      // Confirmación del mes de entrada + backfill D-01 (meses intermedios de un registro histórico)
+      const confirmaciones = [
+        ...(plan.confirmarMesEntrada ? [plan.confirmarMesEntrada] : []),
+        ...plan.backfill,
+      ];
+      for (const c of confirmaciones) {
         await tx.pagoMensual.upsert({
           where: {
-            arrendatarioId_mes_anio: {
-              arrendatarioId: arrendatario.id,
-              mes: bfMonth,
-              anio: bfYear,
-            },
+            arrendatarioId_mes_anio: { arrendatarioId: arrendatario.id, mes: c.mes, anio: c.anio },
           },
-          create: {
-            arrendatarioId: arrendatario.id,
-            mes: bfMonth,
-            anio: bfYear,
-            monto: arrendatario.monto,
-            confirmadoEn: bfFecha,
-          },
+          create: { arrendatarioId: arrendatario.id, ...c },
           update: {},
         });
-        bfMonth++;
-        if (bfMonth > 12) { bfMonth = 1; bfYear++; }
       }
 
       return arrendatario;
