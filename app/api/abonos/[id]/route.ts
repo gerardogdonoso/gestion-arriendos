@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { LIMITES } from "@/lib/validaciones/limites";
-import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { creditoDisponible } from "@/lib/negocio/abonos";
 import { ymdEnChile, contarMesesImpagos } from "@/lib/negocio/semaforo";
 
 type Params = { params: Promise<{ id: string }> };
@@ -35,7 +35,7 @@ export async function PUT(request: Request, { params }: Params) {
         where: { id: abonoActual.arrendatarioId },
         include: {
           abonos: { select: { id: true, monto: true, createdAt: true } },
-          pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
+          pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true, monto: true } },
         },
       });
       if (arrendatario) {
@@ -47,13 +47,19 @@ export async function PUT(request: Request, { params }: Params) {
           anioActual
         );
         const cupoMaximo = arrendatario.monto * Math.max(1, mesesImpagos);
-        const disponiblesSinActual = abonosDelCiclo(
+        // Crédito que quedaría con el abono ya editado (D-11: lo que sobró de pagos anteriores
+        // sigue contando). Editar un abono viejo cambia ese sobrante, no el ciclo actual.
+        const creditoSinActual = creditoDisponible(
           arrendatario.abonos.filter((a) => a.id !== abonoId),
           arrendatario.pagosMensuales
-        ).reduce((s, a) => s + a.monto, 0);
+        );
+        const creditoResultante = creditoDisponible(
+          arrendatario.abonos.map((a) => (a.id === abonoId ? { ...a, monto: montoNum } : a)),
+          arrendatario.pagosMensuales
+        );
 
-        if (disponiblesSinActual + montoNum > cupoMaximo) {
-          const espacio = cupoMaximo - disponiblesSinActual;
+        if (creditoResultante > cupoMaximo) {
+          const espacio = cupoMaximo - creditoSinActual;
           return NextResponse.json(
             { error: `El abono excede el cupo disponible. Máximo que puedes ingresar: $${Math.max(0, espacio).toLocaleString("es-CL")}` },
             { status: 422 }

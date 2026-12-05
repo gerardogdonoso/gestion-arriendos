@@ -3,7 +3,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { creditoDisponible } from "@/lib/negocio/abonos";
 import { mesesImpagosLista, tieneDeudaVencida, ymdEnChile } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
@@ -26,16 +26,15 @@ export async function POST(request: Request) {
       where: { id: Number(arrendatarioId) },
       include: {
         abonos: { select: { monto: true, createdAt: true } },
-        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
+        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true, monto: true } },
       },
     });
     if (!arrendatario) {
       return NextResponse.json({ error: "Arrendatario no encontrado" }, { status: 404 });
     }
 
-    // Calcular total de abonos del ciclo actual.
-    const totalAbonos = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
-      .reduce((s, a) => s + a.monto, 0);
+    // Crédito disponible: abonos aún no usados, incluido lo que sobró de pagos anteriores (D-11).
+    const totalAbonos = creditoDisponible(arrendatario.abonos, arrendatario.pagosMensuales);
 
     // Helper: filtrar lista de meses a solo aquellos cuya fecha de vencimiento
     // (anio, mes, fechaPagoVig) ya pasó en TZ Chile. Evita pagar meses adelantados.

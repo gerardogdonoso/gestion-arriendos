@@ -4,11 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, primerMesConDeuda, contarMesesImpagos } from "@/lib/negocio/semaforo";
-import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { creditoDisponible } from "@/lib/negocio/abonos";
 import SemaforoEstado from "@/components/pagos/SemaforoEstado";
 import BajaButton from "@/components/arrendatarios/BajaButton";
 import PagarMesButton from "@/components/pagos/PagarMesButton";
 import PagosConfirmadosLista from "@/components/pagos/PagosConfirmadosLista";
+import HistorialPagosLista from "@/components/pagos/HistorialPagosLista";
 import CambioHabitacionButton from "@/components/arrendatarios/CambioHabitacionButton";
 import PagarPenalizacionButton from "@/components/prorrogas/PagarPenalizacionButton";
 import { PISOS } from "@/lib/negocio/habitaciones";
@@ -81,9 +82,8 @@ export default async function ArrendatarioDetallePage({
 
   const diasRestantes = calcularDiasParaProximoPago(fechaPagoVigHoy, hoy, mesActualPagado, primerDeuda);
 
-  // Crédito del ciclo actual: abonos desde la última confirmación de mes.
-  const abonosCiclo = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales);
-  const creditoCiclo = abonosCiclo.reduce((s, a) => s + a.monto, 0);
+  // Crédito disponible: abonos aún no usados, incluido lo que sobró de pagos anteriores (D-11).
+  const creditoCiclo = creditoDisponible(arrendatario.abonos, arrendatario.pagosMensuales);
 
   // Cupo total del ciclo: monto × meses impagos (mínimo 1 para no dividir por cero).
   const mesesImpagosCount = contarMesesImpagos(
@@ -147,8 +147,8 @@ export default async function ArrendatarioDetallePage({
     )
   );
 
-  // Abonos del ciclo actual para el display (ISO strings, ya ordenados desc por fecha)
-  const abonosEntries = abonosCiclo.map((a) => ({
+  // Todos los abonos registrados, del más reciente al más antiguo (CE-005, B-009).
+  const abonosEntries = arrendatario.abonos.map((a) => ({
     id: a.id,
     monto: a.monto,
     fechaAbono: a.fechaAbono.toISOString(),
@@ -219,7 +219,7 @@ export default async function ArrendatarioDetallePage({
               <p className="text-sm text-gray-500">Abonos recibidos</p>
               {abonosEntries.length > 0 && (
                 <p className="text-xs text-gray-400">
-                  {new Date(abonosEntries[0].fechaAbono).toLocaleDateString("es-CL")}
+                  {new Date(abonosEntries[0].fechaAbono).toLocaleDateString("es-CL", { timeZone: "UTC" })}
                 </p>
               )}
             </div>
@@ -360,6 +360,14 @@ export default async function ArrendatarioDetallePage({
                 ).toISOString(),
               }))}
             />
+          </div>
+        )}
+
+        {/* Abonos registrados: todo el dinero recibido, con fecha y monto (CE-005, B-009) */}
+        {abonosEntries.length > 0 && (
+          <div className="bg-white rounded-xl border border-gray-200 p-4">
+            <h2 className="font-semibold text-gray-800 mb-3">Abonos registrados</h2>
+            <HistorialPagosLista abonos={abonosEntries} />
           </div>
         )}
 

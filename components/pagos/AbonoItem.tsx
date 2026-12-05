@@ -64,7 +64,8 @@ export default function AbonoItem({ abono }: Props) {
 
   return (
     <div className="flex justify-between items-center text-xs text-gray-500 pl-2">
-      <span>{new Date(abono.fechaAbono).toLocaleDateString("es-CL")}</span>
+      {/* fechaAbono se guarda como fecha a medianoche UTC: se muestra en UTC para que en Chile no aparezca un día antes */}
+      <span>{new Date(abono.fechaAbono).toLocaleDateString("es-CL", { timeZone: "UTC" })}</span>
       <div className="flex items-center gap-1">
         <span>${abono.monto.toLocaleString("es-CL")}</span>
         <button

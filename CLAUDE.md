@@ -31,6 +31,14 @@ Deploy en Vercel (auto desde `main`). Correr en local: `npm run dev`.
   del mes; a futuro `montoVigenteEn` — DT-004).
 - **RN-006:** penalización y pago mensual son independientes. **RN-013:** un abono se edita o borra
   (corrección); un `PagoMensual` no se borra.
+- **Crédito de abonos:** `creditoDisponible` (`lib/negocio/abonos.ts`) es la única fuente de «plata
+  recibida y aún no usada»: lo que sobra al pagar un mes sigue como crédito del mes siguiente (D-11,
+  B-008). Todo código que cree un `PagoMensual` (hoy: el alta, el cierre por baja y
+  `POST /api/pagos-mensuales`) lo fecha con el instante de la operación —en el alta, el MISMO del
+  abono inicial—, nunca con la fecha de entrada o de pago: si no, el abono ya gastado reaparece
+  como disponible y se gasta dos veces (B-006 → B-007). Detalle: `docs/decisiones_negocio.md` D-06, D-11.
+- **Historial de abonos (CE-005):** la ficha y «+ Abono» muestran TODOS los abonos registrados, nunca
+  solo los del ciclo (B-009).
 
 ## 3. Anti-fantasmas (capas de caché — diagnóstico por síntoma)
 - "Los cambios no llegan a producción" = **caché del navegador / URL vieja de deploy** → recarga
@@ -38,6 +46,8 @@ Deploy en Vercel (auto desde `main`). Correr en local: `npm run dev`.
   (Nos pasó con la habitación 19: estaba desplegada, era la pestaña cacheada.)
 - Fecha de pago que "vence" a deshora = **TZ**: Vercel corre en UTC; comparar en `America/Santiago`
   (`ymdEnChile` en `lib/negocio/semaforo.ts`). No usar `new Date().toISOString()` para fechas locales.
+- Fecha que se ve **un día antes** en Chile = fecha guardada a medianoche UTC (p. ej. `fechaAbono`)
+  pintada en hora local → mostrarla con `timeZone: "UTC"` (B-009).
 
 ## 4. Reglas operativas
 - Tras desplegar: verificar contra la **fuente de verdad** (deploy Ready en Vercel + la DB), nunca

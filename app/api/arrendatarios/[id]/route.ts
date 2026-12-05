@@ -11,7 +11,7 @@ import {
   mesesImpagosLista,
   ymdEnChile,
 } from "@/lib/negocio/semaforo";
-import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { creditoDisponible } from "@/lib/negocio/abonos";
 import { obtenerFechaPagoVigente } from "@/lib/negocio/prorroga";
 import { validarHabitacionDisponible } from "@/lib/validaciones/pagos";
 import { validarRut } from "@/lib/negocio/rut";
@@ -252,12 +252,11 @@ export async function PUT(request: Request, { params }: Params) {
         where: { id: arrendatarioId },
         include: {
           abonos: { select: { monto: true, createdAt: true } },
-          pagosMensuales: { select: { mes: true, anio: true, confirmadoEn: true } },
+          pagosMensuales: { select: { mes: true, anio: true, confirmadoEn: true, monto: true } },
         },
       });
       if (conPagos) {
-        const totalAbonos = abonosDelCiclo(conPagos.abonos, conPagos.pagosMensuales)
-          .reduce((s, a) => s + a.monto, 0);
+        const totalAbonos = creditoDisponible(conPagos.abonos, conPagos.pagosMensuales);
         if (totalAbonos > 0) {
           const { mes: mesActual, anio: anioActual } = ymdEnChile(new Date());
           const impagos = mesesImpagosLista(

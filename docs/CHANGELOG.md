@@ -1,6 +1,11 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
+## 2026-12-05 — Lo que sobra al pagar un mes queda como abono; la ficha muestra todos los abonos (B-008, B-009, D-11)
+- Qué: `creditoDisponible` (`lib/negocio/abonos.ts`) reemplaza la suma de `abonosDelCiclo` en las 6 partes que la usaban (ficha, «+ Abono», registrar y editar abono, `POST /api/pagos-mensuales`, cierre por baja): lo que sobra al pagar un mes sigue como crédito del mes siguiente. La ficha agrega «Abonos registrados» (todos, con fecha y monto) y las fechas de abonos se pintan en UTC (antes, en Chile, un día antes).
+- Por qué: el 2026-12-01 se perdieron 130.000 de la hab 2-3 al pagar noviembre (B-008), y el dueño no podía ver sus registros de dinero en la ficha (B-009). Regla del dueño (D-11): lo que sobra completa el mes pendiente y el resto queda como abono del mes siguiente, que sigue en rojo hasta completarse.
+- Verificado: 275/275 tests (9 nuevos en `lib/negocio/abonos.test.ts`); `npx tsc --noEmit` OK; puerta de docs VERDE; comparación en solo lectura sobre la base de producción con las funciones reales: 33 fichas, 32 iguales, solo la hab 2-3 cambia (0 → 130.000). Subido a `main` el 2026-12-05; falta que el dueño lo vea en la ficha de la hab 2-3.
+
 ## 2026-10-06 — Botón de la ficha: «Pagar con abono» en vez del texto con montos (D-09)
 - Qué: con abonos registrados el botón se llama «Pagar con abono» (gris y bloqueado mientras los abonos no alcanzan para el mes; verde cuando alcanzan); sin abonos sigue «Confirmar pago» (verde). Reemplaza «Abonado $100.000 · faltan $50.000» (gris) y «Pagar con créditos» (verde). Mismo nombre en el aviso del formulario de alta, BRD (RN-015, CA-008), D-09, handoff y SPEC §3.5b/§7.2 (que además se corrigió: describía estados que el botón ya no tenía).
 - Por qué: pedido del dueño: el texto con montos era muy largo para el botón y los montos ya salen en la barra de la ficha; «cuando hay abono registrado cambia el label a pagar con abono, y sin abono se llama confirmar pago».

@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { LIMITES } from "@/lib/validaciones/limites";
-import { abonosDelCiclo } from "@/lib/negocio/abonos";
+import { creditoDisponible } from "@/lib/negocio/abonos";
 import { ymdEnChile, contarMesesImpagos } from "@/lib/negocio/semaforo";
 
 export async function POST(request: Request) {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       where: { id: Number(arrendatarioId) },
       include: {
         abonos: { select: { monto: true, createdAt: true } },
-        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true } },
+        pagosMensuales: { select: { confirmadoEn: true, mes: true, anio: true, monto: true } },
       },
     });
     if (!arrendatario) {
@@ -56,8 +56,7 @@ export async function POST(request: Request) {
     );
     const cupoMaximo = arrendatario.monto * Math.max(1, mesesImpagos);
 
-    const disponibles = abonosDelCiclo(arrendatario.abonos, arrendatario.pagosMensuales)
-      .reduce((s, a) => s + a.monto, 0);
+    const disponibles = creditoDisponible(arrendatario.abonos, arrendatario.pagosMensuales);
 
     if (disponibles + montoNum > cupoMaximo) {
       const espacio = cupoMaximo - disponibles;

@@ -142,14 +142,13 @@ type HabitacionVista = {
 - Estado: pagada / pendiente
 - Botón "Registrar pago penalización"
 
-**D — Historial de pagos** (tabla)
-| Mes | Año | Total abonado | Estado | Acciones |
-|-----|-----|--------------|--------|---------|
-| Mayo | 2026 | $150.000 | 🟢 | Editar |
-| Abril | 2026 | $80.000 | 🟡 | Editar |
-
-- Botón "Registrar abono" → abre modal `<PagoForm>`
-- Abonos del mes expandibles: mostrar fecha y monto de cada abono
+**D — Pagos y abonos**
+- «Abonos recibidos» (dentro de datos de pago): crédito disponible (`creditoDisponible`) / cupo.
+- «Pagos confirmados»: cada mes pagado con su monto («Ver más» para el resto).
+- «Abonos registrados»: TODOS los registros de dinero, del más reciente al más antiguo, con fecha y
+  monto (sin hora), editar y eliminar (CE-005, B-009). `fechaAbono` se guarda como fecha a medianoche
+  UTC, así que se muestra con `timeZone: "UTC"` (en hora de Chile se vería un día antes).
+- Botón «+ Abono» → pantalla de registro (`<PagoForm>` y la misma lista de abonos).
 
 **E — Prórrogas activas** (si hay)
 - Tipo, nueva fecha, mes afectado (si temporal)
@@ -724,7 +723,8 @@ Retorna `ArrendatarioDetalle` completo (ver sección 2.3).
   anio: number         // (NO es necesariamente el mes que se confirma — ver lógica)
 }
 // Lógica (FIFO — confirma el/los mes(es) impago(s) más antiguo(s), no el del body):
-// - Calcula el crédito del ciclo (abonosDelCiclo) y la lista de meses impagos YA VENCIDOS
+// - Calcula el crédito disponible (creditoDisponible: incluye lo que sobró de pagos anteriores, D-11)
+//   y la lista de meses impagos YA VENCIDOS
 //   (soloVencidos, comparado en TZ Chile).
 // - Sin abonos: confirma el mes vencido más antiguo (1 mes).
 // - Con abonos suficientes: confirma, del más antiguo al más nuevo, tantos meses vencidos
@@ -1097,10 +1097,24 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 // instante que la confirmación queda fuera. El alta completa lo aprovecha: abono inicial y
 // PagoMensual del mes de entrada con un mismo `ahora` (B-006, DT-006). Jamás fechar
 // confirmadoEn hacia atrás. Tests: lib/negocio/abonos.test.ts.
+// REGLA para TODO código que cree un PagoMensual (hoy: el alta en lib/negocio/alta.ts, el cierre
+// por baja en PUT /api/arrendatarios/[id] y POST /api/pagos-mensuales): fechar `confirmadoEn` con el
+// instante de la operación, tomado DESPUÉS de leer los abonos, nunca con la fecha de entrada o de
+// pago. Si no, el abono ya gastado reaparece como disponible y se gasta dos veces (B-006 → B-007).
 export function abonosDelCiclo<T extends { createdAt: Date }>(
   abonos: T[],
   pagosMensuales: { confirmadoEn: Date }[]
 ): T[]
+
+// D-11 / B-008: crédito disponible = lo que sobró de pagos anteriores + abonos posteriores al último pago.
+// Recorre abonos (createdAt) y pagos de mes (confirmadoEn, agrupados por instante) en orden; un pago
+// hecho con crédito descuenta su monto y lo que sobra SIGUE. Empate: el abono va antes que el pago.
+// Lo usan las 6 partes que antes sumaban abonosDelCiclo: ficha, «+ Abono», registrar y editar abono,
+// pagar mes y cierre por baja. Tests: lib/negocio/abonos.test.ts («creditoDisponible»).
+export function creditoDisponible(
+  abonos: { monto: number; createdAt: Date }[],
+  pagosMensuales: { monto: number; confirmadoEn: Date }[]
+): number
 ```
 
 ---

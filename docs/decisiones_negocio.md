@@ -207,6 +207,33 @@ ficha. Antes el verde decía «Pagar con créditos».
 
 ---
 
+## D-11 · Lo que sobra al pagar un mes queda como abono del mes siguiente
+
+**Qué hace:** al pagar un mes con abonos («Pagar con abono»), el sistema descuenta el arriendo de
+ese mes y lo que sobra **sigue como abono** del mes siguiente. El mes siguiente queda en rojo
+(abonado, no pagado, D-09) hasta que el crédito alcance su arriendo, y solo se puede pagar desde su
+día de pago, nunca antes.
+
+**Por qué:** decisión del dueño (2026-12-05): «si yo registro 110 en abono y luego en el siguiente
+mes registro 150, que a esos 150 se completan el mes pasado, que le faltaban 40, y permiten pagar el
+mes pasado, pero el mes presente sigue quedando con una diferencia o falta de dinero» y «como solo se
+completó uno, se puede pagar solo uno». Sobre pagar antes de tiempo (2026-12-01): el sistema no debe
+dejar pagar un mes que aún no vence. Hasta el 2026-12-05 el ciclo se cortaba en cada pago y el
+sobrante se perdía sin aviso (B-008: 130.000 de la hab 2-3 el 2026-12-01).
+
+**Consecuencias esperadas (no son bug):**
+- Registrar de una vez la deuda y el arriendo siguiente ya no pierde plata: lo que no paga la deuda
+  queda como abono del mes siguiente.
+- «Abonos recibidos» en la ficha puede incluir plata registrada antes del último pago (el sobrante).
+- La recaudación sigue contando meses pagados (`PagoMensual`), no abonos. Si el abono debe contar en
+  la recaudación antes de completar el mes («es dinero contable», el dueño, 2026-12-05), es otra
+  decisión: pendiente al 2026-12-05.
+
+**Dónde:** `lib/negocio/abonos.ts` (`creditoDisponible`), usado por la ficha, «+ Abono», registrar y
+editar abono, `POST /api/pagos-mensuales` y el cierre por baja. Regla `RN-018`; bug `B-008`.
+
+---
+
 *Este documento nació de una auditoría orquestada (2026-07-19) y creció con la auditoría de
 documentación (2026-07-21). Varios de estos puntos fueron marcados como "bug" por una auditoría
 y el dueño los confirmó como intencionales. Se escriben aquí para no volver a pagar ese análisis
