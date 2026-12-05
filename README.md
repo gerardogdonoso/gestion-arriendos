@@ -1,6 +1,6 @@
 # Gestión de Arriendos
 
-App web para administrar pagos mensuales de un edificio de arriendo de habitaciones. Calcula semáforo de pagos por arrendatario, gestiona prórrogas con penalización automática (RN-004), y envía alertas vía WhatsApp Cloud API y avisos push al celular del administrador cuando vence un plazo de pago.
+App web para administrar pagos mensuales de un edificio de arriendo de habitaciones. Calcula semáforo de pagos por arrendatario, gestiona prórrogas con penalización automática (RN-004), y envía alertas vía WhatsApp Cloud API y avisos push al celular del administrador cuando vence un plazo de pago o llega el día en que una persona se comprometió a pagar.
 
 > 🔗 **Demo (privada):** acceso bajo solicitud — escribime y te invito al proyecto en Vercel.
 

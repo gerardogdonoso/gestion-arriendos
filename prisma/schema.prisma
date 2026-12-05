@@ -80,6 +80,7 @@ model Prorroga {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   arrendatario       Arrendatario @relation(fields: [arrendatarioId], references: [id])
+  avisoCompromiso    AvisoCompromiso?
 
   @@index([arrendatarioId])
 }
@@ -108,5 +109,16 @@ model AvisoVencimiento {
   arrendatario   Arrendatario @relation(fields: [arrendatarioId], references: [id], onDelete: Cascade)
 
   @@unique([arrendatarioId, mes, anio])
+  @@index([enviadoEn])
+}
+
+// Aviso "se comprometió a pagar" ya enviado (AL-010, DT-007): una prórroga temporal cuya
+// fecha llegó sin pago. La restricción única garantiza UN aviso por prórroga (RN-022).
+model AvisoCompromiso {
+  id         Int      @id @default(autoincrement())
+  prorrogaId Int      @unique
+  enviadoEn  DateTime @default(now())
+  prorroga   Prorroga @relation(fields: [prorrogaId], references: [id], onDelete: Cascade)
+
   @@index([enviadoEn])
 }

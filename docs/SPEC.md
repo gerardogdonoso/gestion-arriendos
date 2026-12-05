@@ -1,8 +1,8 @@
 # SPEC técnico — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-05-16
-**Última actualización:** 2026-10-06
-**Estado:** Actualizado — refleja implementación desplegada en producción
+**Última actualización:** 2026-12-05
+**Estado:** Actualizado — refleja la implementación desplegada en producción (el aviso de compromiso de pago, TASK-6, se desplegó el 2026-12-05)
 **Fuente de verdad:** `docs/BRD.md`
 **Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
 
@@ -304,9 +304,9 @@ type ResumenRecaudacion = {
 
 ### 2.8 `/avisos` — Avisos push al celular
 
-**BRD:** AL-009, PR-010, CE-006
+**BRD:** AL-009, AL-010, PR-010, CE-006, CE-007
 
-**Descripción:** Server Component (`force-dynamic`). Explica en una frase qué se avisa, muestra `<ActivarAvisos>` (§3.10) y los **últimos 5 avisos enviados** (tabla `AvisoVencimiento`: nombre, habitación, mes del plazo y fecha y hora en Chile; cada fila lleva a la ficha del arrendatario). Si la consulta del historial falla, muestra «No se pudo cargar el historial de avisos» sin romper la pantalla. Se llega desde el ítem 🔔 «Avisos» de la navegación inferior de `/`.
+**Descripción:** Server Component (`force-dynamic`). Explica en dos frases qué se avisa (plazo vencido y compromiso de pago), muestra `<ActivarAvisos>` (§3.10) y los **últimos 5 avisos enviados**, de las dos tablas mezcladas por fecha de envío (`AvisoVencimiento`: «Plazo de <mes>»; `AvisoCompromiso`: «Compromiso de pago del <día> de <mes>»; en ambos nombre, habitación y fecha y hora en Chile; cada fila lleva a la ficha del arrendatario). Cada tabla se lee por separado: si falla una, se muestra la otra con la nota «No se pudo cargar una parte del historial»; si fallan las dos, muestra «No se pudo cargar el historial de avisos» sin romper la pantalla. Se llega desde el ítem 🔔 «Avisos» de la navegación inferior de `/`.
 
 ---
 
@@ -884,19 +884,30 @@ Endpoint que ejecuta Vercel Cron diariamente a las 9:00 AM.
 
 ### 4.15 `GET /api/push/cron`
 
-**BRD:** AL-009, PR-009, RN-019, RN-020, CA-007
+**BRD:** AL-009, AL-010, PR-009, PR-011, RN-019, RN-020, RN-022, CA-007, CA-009
 
 ```ts
 // Vercel Cron, una vez al día (`vercel.json`: "0 12 * * *"). Ruta pública para el middleware; requiere
 // Authorization: `Bearer ${CRON_SECRET}` → 401 si falta o no coincide. 500 si faltan las claves VAPID.
 // Lógica:
-// 1. Lee los dispositivos registrados. Si no hay ninguno → { data: { fecha, dispositivos: 0, plazos: 0 } } (CB-010).
+// 1. Lee los dispositivos registrados. Si no hay ninguno →
+//    { data: { fecha, dispositivos: 0, plazos: 0, compromisos: { detectados: 0 } } } (CB-010).
 // 2. Lee los arrendatarios activos y los avisos ya enviados; plazosVencidosRecientes() (§5.7b) decide qué plazos avisar.
 // 3. enviarAvisosDeVencimiento() (§5.8): reserva cada plazo en AvisoVencimiento (única por arrendatario+mes+año),
 //    envía a cada dispositivo y borra los que respondan 404/410 (CB-009). Si ningún dispositivo lo recibió,
 //    libera la reserva para reintentar en la próxima corrida (CB-011).
+// 4. DESPUÉS (un fallo aquí nunca frena el paso 3): vuelve a leer los dispositivos (el paso 3 pudo borrar alguno),
+//    lee los arrendatarios activos con una prórroga temporal cuya fecha cae en la ventana [hoy-3, hoy+1] (filtro grueso;
+//    incluye TODAS sus prórrogas) y los AvisoCompromiso ya enviados; compromisosDePagoRecientes() (§5.7b) decide
+//    cuáles avisar; enviarAvisosDeCompromiso() (§5.8) reserva cada prórroga en AvisoCompromiso (única por
+//    prórroga), envía y libera igual que el paso 3 (RN-022, CB-015).
 // Response: { data: { fecha, dispositivos, plazos, avisados, sinEntregar, yaAvisadosPorOtraCorrida,
-//                     entregas, suscripcionesEliminadas, errores: string[] } }
+//                     entregas, suscripcionesEliminadas, errores: string[],
+//                     compromisos: { detectados, avisados, sinEntregar, yaAvisadosPorOtraCorrida,
+//                                    entregas, suscripcionesEliminadas, errores: string[] } } }
+// Si el paso 4 lanza una excepción: 500 { error, data: <resumen del paso 3> } (el paso 3 ya salió y es idempotente).
+// Si el paso 3 lanza una excepción, el paso 4 NO corre ese día (500); se reintenta en la corrida siguiente, dentro del
+// margen de 2 días (RN-020, RN-022).
 ```
 
 **Configuración Vercel Cron** (`vercel.json`, segundo cron):
@@ -1190,7 +1201,7 @@ validarPrimerPago(input: {
 
 ### 5.7b `lib/negocio/avisos.ts` *(nuevo en v1.2)*
 
-**BRD:** AL-009, RN-019, RN-020, RN-021 · Puro, sin DB; tests en `lib/negocio/avisos.test.ts`.
+**BRD:** AL-009, AL-010, RN-019, RN-020, RN-021, RN-022 · Puro, sin DB; tests en `lib/negocio/avisos.test.ts`.
 
 ```ts
 plazosVencidosRecientes(arrendatarios, hoy, yaAvisados, margenDias = 2): PlazoVencido[]
@@ -1206,11 +1217,32 @@ plazosVencidosRecientes(arrendatarios, hoy, yaAvisados, margenDias = 2): PlazoVe
 construirAviso(plazo): { titulo, cuerpo, url, tag }
 // titulo "Venció el plazo de pago"; cuerpo "<nombre> · Hab. <n> (piso <p>). Sin pago confirmado de <mes>.";
 // url "/arrendatarios/<id>"; tag "vencido-<id>-<año>-<mes>". Sin montos ni teléfono (RN-021).
+
+compromisosDePagoRecientes(arrendatarios, hoy, yaAvisados: { prorrogaId }[], margenDias = 2): CompromisoDePago[]
+// AL-010, RN-022. Cada elemento es UN aviso por enviar. `arrendatarios[].prorrogas` trae TODAS sus prórrogas
+// ({ id, tipo, nuevaFechaPago, createdAt }). Reglas:
+// - Solo arrendatarios `activo` y prórrogas `temporal` (el compromiso de un día); la permanente no avisa.
+// - La fecha comprometida (`nuevaFechaPago`, en hora de Chile) cayó hoy o hasta `margenDias` días atrás (RN-020).
+// - El mes de esa fecha sigue sin PagoMensual (si pagó antes, no se avisa).
+// - Una sola vez por prórroga (`yaAvisados`).
+// - Una prórroga REEMPLAZADA no avisa: la pisa otra posterior (más `createdAt`; con empate, mayor id) que sea
+//   permanente, o temporal del mismo mes de esa fecha. Es la regla de "prórroga vigente" del cron de WhatsApp.
+// - No mueve el rojo ni el aviso de vencimiento: es independiente de plazosVencidosRecientes.
+
+ventanaDeCompromisos(hoy, margenDias = 2): { desde: Date, hasta: Date }
+// Filtro GRUESO que usa la ruta para leer prórrogas de la base: nuevaFechaPago en [hoy-margen-1, hoy+2) en días UTC (un
+// día de holgura a cada lado; `hasta` excluido). Nunca deja fuera algo que compromisosDePagoRecientes incluiría (lo fija
+// un test de propiedad); si lo dejara, esa prórroga no se evaluaría y su aviso se perdería.
+
+construirAvisoCompromiso(c): { titulo, cuerpo, url, tag }
+// titulo "Compromiso de pago"; cuerpo "<nombre> · Hab. <n> (piso <p>). Se comprometió a pagar el <día> de <mes> y
+// aún no hay pago confirmado."; url "/arrendatarios/<id>"; tag "compromiso-<prorrogaId>" (distinto de "vencido-…").
+// Sin montos ni teléfono (RN-021).
 ```
 
 ### 5.8 `lib/push/*` y `lib/auth-cron.ts` *(nuevo en v1.2)*
 
-**BRD:** AL-009, CB-009, CB-010, CB-011
+**BRD:** AL-009, AL-010, RN-022, CB-009, CB-010, CB-011, CB-015
 
 ```ts
 // lib/push/enviar.ts — envío a UN dispositivo con `web-push` (VAPID). Nunca lanza.
@@ -1221,8 +1253,14 @@ enviarPush(sub: { endpoint, p256dh, auth }, aviso):
 // (nunca un correo personal).
 
 // lib/push/cron.ts — reparto puro: la DB y el envío entran como dependencias, así se prueba sin DB.
-enviarAvisosDeVencimiento(plazos, { suscripciones, reservar, liberar, eliminarSuscripcion, enviar }): Promise<ResumenAvisos>
-// Reserva ANTES de enviar (RN-019); sin dispositivos no reserva nada (CB-010); si ninguno lo recibe, libera (CB-011).
+repartirAvisos(items: { clave, aviso, etiqueta }[], { suscripciones, reservar, liberar, eliminarSuscripcion, enviar }): Promise<ResumenReparto>
+// Núcleo compartido (no exportado). Reserva ANTES de enviar (RN-019, RN-022); sin dispositivos no reserva nada (CB-010);
+// si ninguno lo recibe, libera (CB-011). ResumenReparto = { detectados, avisados, sinEntregar, yaAvisadosPorOtraCorrida,
+// entregas, suscripcionesEliminadas, errores }. Que un dispositivo falle no puede dejar el aviso reservado sin enviar:
+// una excepción de `enviar` cuenta como falla de ESE dispositivo, y borrar un dispositivo caducado es limpieza
+// "mejor esfuerzo" (si falla se registra en `errores` y se sigue con los demás; mañana se reintenta).
+enviarAvisosDeVencimiento(plazos, deps): Promise<ResumenAvisos>      // clave { arrendatarioId, mes, anio }; devuelve `plazos` en vez de `detectados`
+enviarAvisosDeCompromiso(compromisos, deps): Promise<ResumenReparto> // clave { prorrogaId } (tabla AvisoCompromiso)
 
 // lib/validaciones/push.ts — validarSuscripcion(body): { valido, datos | error } y errorDeEndpoint(valor): string | null.
 // Siguen el patrón de §5.7 (función pura, `valido`, el error cita la regla: DA-017).
@@ -1292,7 +1330,7 @@ ADMIN_PHONE=<número admin con código país, ej: 56912345678>
 
 ## 6b. Cron de avisos push
 
-**BRD:** AL-009, PR-009, RN-019, RN-020, CA-007 · Detalle del endpoint en §4.15.
+**BRD:** AL-009, AL-010, PR-009, PR-011, RN-019, RN-020, RN-022, CA-007, CA-009 · Detalle del endpoint en §4.15. El mismo cron diario manda los dos avisos (plazo vencido y compromiso de pago): la hora de llegada es la misma.
 
 **Configuración:** segundo Vercel Cron Job (`vercel.json`) → `GET /api/push/cron` cada día a las 12:00 UTC (mañana en Chile). Es **independiente** del cron de WhatsApp (§6): no necesita `WHATSAPP_*` ni `ADMIN_PHONE`.
 
@@ -1416,7 +1454,8 @@ Orden recomendado para construir de adentro hacia afuera, validando en Vercel en
 | 13 | `/pagos` (página rápida) | PR-002 | Registro rápido multi-arrendatario |
 | 14 | `/prorrogas` (lista) | PR-003 | Vista consolidada de prórrogas |
 | 15 | `vercel.json` cron + `GET /api/push/cron` + `/avisos` + `public/sw.js` | AL-009 | El aviso de prueba de `/avisos` llega al iPhone con la app cerrada |
+| 16 | `GET /api/push/cron` (segunda fase) + tabla `AvisoCompromiso` | AL-010 | Una prórroga temporal con la fecha de hoy genera UN aviso «Compromiso de pago» en el iPhone |
 
 ---
 
-*Spec generado el 2026-05-16, actualizado el 2026-10-06. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*
+*Spec generado el 2026-05-16, actualizado el 2026-10-07. Toda implementación debe trazarse contra el BRD (`docs/BRD.md`). Ante contradicción entre este SPEC y el BRD, el BRD tiene precedencia.*

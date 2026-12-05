@@ -1,9 +1,9 @@
 # BRD — App de Gestión de Arriendos v1.0
 
 **Fecha original:** 2026-04-29
-**Última actualización:** 2026-10-06
+**Última actualización:** 2026-10-07
 **Estado:** Aprobado
-**Versión:** 1.3 — Alta con abono parcial (RN-015, CA-008) · v1.2: avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
+**Versión:** 1.4 — Aviso de compromiso de pago (AL-010, RN-022, CA-009) · v1.3: alta con abono parcial (RN-015, CA-008) · v1.2: avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
 
 > **Antes de auditar o marcar un "bug":** varios comportamientos que se ven raros desde el
 > código son **decisiones de negocio intencionales** (backfill de meses antiguos, la multa de
@@ -31,6 +31,7 @@
 - `[AL-007]` Dashboard de recaudación mensual y anual
 - `[AL-008]` Diseño mobile-first, funciona también en escritorio
 - `[AL-009]` Aviso push al administrador: una notificación en su celular cuando vence el plazo de pago de un arrendatario (cuando su habitación pasa a rojo). Es un canal aparte del WhatsApp (AL-005) y no depende de él
+- `[AL-010]` Aviso push de compromiso de pago: cuando una persona se comprometió a pagar un día (una prórroga temporal), una notificación en el celular del administrador ese día si el mes sigue sin pago confirmado. Complementa a AL-009 y tampoco depende de WhatsApp
 
 ### Fuera del alcance (V1)
 
@@ -63,11 +64,12 @@
 - `[PR-008]` Vista detalle: días restantes, abonos, deudas, monto, fechas del arrendatario
 - `[PR-009]` Aviso push de plazo vencido: una vez al día el sistema revisa qué plazos de pago vencieron sin pago confirmado y manda una notificación al celular del administrador por cada uno
 - `[PR-010]` Activar los avisos en un dispositivo: el administrador abre `/avisos` desde la app instalada en la pantalla de inicio, toca «Activar avisos», acepta el permiso del teléfono y puede pedir un aviso de prueba
+- `[PR-011]` Aviso push de compromiso de pago: una vez al día el sistema revisa las prórrogas temporales cuya fecha comprometida es hoy (o de los 2 días anteriores) y manda una notificación al celular del administrador por cada una cuyo mes sigue sin pago confirmado
 
 ### Flujos alternativos
 
 - `[PR-ALT-001]` Abono parcial: registra monto + fecha de cada abono, acumula hasta completar
-- `[PR-ALT-002]` Prórroga temporal: alerta vuelve a fecha original el mes siguiente
+- `[PR-ALT-002]` Prórroga temporal: alerta vuelve a fecha original el mes siguiente. Además es el registro de «se comprometió a pagar ese día»: ese día el administrador recibe el aviso push de compromiso (PR-011, RN-022)
 - `[PR-ALT-003]` Prórroga permanente: nueva fecha estable + penalización por los días de deferimiento respecto al vencimiento vigente (RN-004)
 - `[PR-ALT-004]` Cambio de habitación: todos los datos viajan con el arrendatario, administrador define nuevo monto
 
@@ -100,8 +102,9 @@
 - `[RN-017]` **Cap de ciclo**: el sistema rechaza un abono si `creditoCiclo + montoNuevo > cupo`, donde el **cupo es dinámico** = `monto × max(1, mesesImpagos)` — crece con los meses debidos para permitir ponerse al día con varios meses a la vez. `creditoCiclo` = suma de abonos registrados **después** de la última confirmación de mes. Implementado en `lib/negocio/abonos.ts:abonosDelCiclo` + `app/api/abonos/route.ts`. Ver `docs/decisiones_negocio.md` D-08.
 - `[RN-018]` **Modelo de ciclo**: los abonos se acumulan hasta cubrir el monto mensual → el admin confirma el mes (crea un `PagoMensual`) → el ciclo se reinicia, y **lo que sobra sigue como crédito del mes siguiente** (D-11). El crédito disponible (`creditoDisponible`) es lo que sobró de pagos anteriores más los abonos registrados después del último `PagoMensual.confirmadoEn`; si no hay ningún `PagoMensual`, son todos los abonos. El mes siguiente solo se paga desde su día de pago. La confirmación del mes es **siempre manual** — el admin decide cuándo cerrar el ciclo.
 - `[RN-019]` El aviso push se envía **una sola vez por cada plazo de pago vencido sin pago** (por arrendatario y mes). No se repite mientras la persona siga debiendo. Si vence otro mes sin pago, se avisa de ese otro mes, aunque la persona ya estuviera en rojo por un mes anterior.
-- `[RN-020]` "Vencido" es lo mismo que el rojo de la grilla (DA-010): llegó el día de pago vigente sin `PagoMensual` de ese mes, en hora de Chile; la prórroga temporal no lo mueve. El aviso solo cubre plazos que vencieron **hoy o en los 2 días anteriores** (por si una corrida falló): nunca avisa plazos antiguos, ni plazos que vencieron antes de que la persona entrara, ni a arrendatarios dados de baja.
+- `[RN-020]` "Vencido" es lo mismo que el rojo de la grilla (DA-010): llegó el día de pago vigente sin `PagoMensual` de ese mes, en hora de Chile; la prórroga temporal no lo mueve. El aviso solo cubre plazos que vencieron **hoy o en los 2 días anteriores** (por si una corrida falló): nunca avisa plazos antiguos, ni plazos que vencieron antes de que la persona entrara, ni a arrendatarios dados de baja. La prórroga temporal tampoco cambia este aviso: el compromiso de pago tiene el suyo (RN-022).
 - `[RN-021]` Los avisos push van solo al administrador, a todos los dispositivos que registró, y son independientes de WhatsApp: no requieren que WhatsApp esté configurado. La notificación no lleva montos ni teléfono, porque se ve en la pantalla de bloqueo.
+- `[RN-022]` **Compromiso de pago.** Una prórroga **temporal** es el compromiso de la persona de pagar ese día. El aviso push se envía **una sola vez por prórroga**, el día de la fecha comprometida (hora de Chile) o, si una corrida falló, dentro de los 2 días siguientes (mismo margen de RN-020), y **solo si el mes de esa fecha sigue sin `PagoMensual`**. No avisa a arrendatarios dados de baja, ni prórrogas permanentes, ni una prórroga **reemplazada**: la pisa otra posterior que sea permanente o temporal del mismo mes (gana la más reciente, igual que en el cron de WhatsApp). No mueve el rojo ni el aviso de vencimiento (RN-020): son dos avisos distintos. Rige RN-021 (solo al administrador, todos sus dispositivos, sin montos ni teléfono). Ver `docs/decisiones_negocio.md` D-10.
 
 ---
 
@@ -161,6 +164,7 @@
 
 - `[DA-017]` Dispositivo registrado para avisos: dirección del dispositivo (`endpoint`) y sus dos claves de cifrado. Un dispositivo = un registro
 - `[DA-018]` Aviso de vencimiento enviado: arrendatario, mes, año y fecha de envío. Garantiza RN-019 (un solo aviso por plazo)
+- `[DA-019]` Aviso de compromiso enviado: prórroga y fecha de envío (tabla `AvisoCompromiso`). Garantiza RN-022 (un solo aviso por prórroga)
 
 ---
 
@@ -175,8 +179,13 @@
 - `[CB-007]` Intento de asignar habitación ocupada → bloqueado hasta dar de baja al ocupante actual
 - `[CB-008]` Habitación vacía por meses → aparece como disponible sin indicador especial
 - `[CB-009]` Un dispositivo deja de existir (desinstaló la app, quitó el permiso o cambió de teléfono): el servicio de notificaciones responde que ya no existe → se borra su registro y no se reintenta. El administrador debe reactivar los avisos desde `/avisos`
-- `[CB-010]` No hay ningún dispositivo registrado: no se envía ni se guarda nada. Activar los avisos más tarde no dispara avisos de plazos antiguos (RN-020)
+- `[CB-010]` No hay ningún dispositivo registrado: no se envía ni se guarda nada. Activar los avisos más tarde no dispara avisos de plazos ni de compromisos antiguos (RN-020, RN-022)
 - `[CB-011]` Falla temporal del envío a todos los dispositivos: el plazo no queda marcado como avisado y se reintenta en la corrida siguiente mientras siga dentro de los 2 días de margen (RN-020)
+- `[CB-012]` Se registra una prórroga temporal para el mismo día, después de que ya corrió el cron de la mañana → el aviso sale en la corrida del día siguiente (dentro del margen de RN-020) si el mes sigue sin pago; no se pierde ni se repite
+- `[CB-013]` La persona cambia la fecha comprometida (se registra otra prórroga temporal del mismo mes) → solo cuenta la última; la fecha anterior ya no avisa (RN-022)
+- `[CB-014]` La persona paga antes de la mañana de la fecha comprometida → no se avisa. Si paga después de que llegó el aviso, el aviso ya salió y no se retira
+- `[CB-015]` Falla temporal del envío de un compromiso a todos los dispositivos: la prórroga no queda marcada como avisada y se reintenta en la corrida siguiente dentro del margen (igual que CB-011). Vale también si el fallo es una excepción (un dispositivo que lanza, o el borrado de uno caducado que falla): el aviso igual llega a los demás dispositivos y no queda reservado sin enviar
+- `[CB-016]` La fecha comprometida cae en un mes distinto del que se debe (por ejemplo se da plazo hasta el 2 de noviembre para pagar octubre) → el aviso mira el mes de la FECHA (noviembre): sale si noviembre sigue sin pago, aunque la persona ya haya pagado octubre. Es la misma regla de la lista de prórrogas (una prórroga temporal pertenece al mes de su fecha). Si molesta, registrar el compromiso dentro del mes que se debe
 
 ---
 
@@ -188,6 +197,7 @@
 - `[CE-004]` El administrador puede ver cuánto ha recaudado en el mes y en el año.
 - `[CE-005]` El administrador puede mostrar al arrendatario la fecha de entrada original, la fecha de pago vigente y el historial de abonos en cualquier momento desde la app.
 - `[CE-006]` El administrador recibe en su celular, sin abrir la app, una notificación cuando vence el plazo de pago de un arrendatario, una sola vez por plazo.
+- `[CE-007]` El administrador recibe en su celular, el día en que una persona se comprometió a pagar, una notificación si el mes sigue sin pago confirmado, una sola vez por compromiso.
 
 ---
 
@@ -206,6 +216,7 @@
 | Alerta de fin de mes sin pago registrado | Must |
 | Cambio de habitación conservando historial | Must |
 | Aviso push al celular cuando vence un plazo de pago | Must |
+| Aviso push al celular el día en que una persona se comprometió a pagar | Must |
 
 ---
 
@@ -269,10 +280,13 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 - `[CA-008]` **Dado** que un arrendatario nuevo tiene arriendo de $150.000 y entrega $100.000 al entrar, **Cuando** el administrador lo registra con «Abono parcial recibido» y monto recibido $100.000, **Entonces** queda un abono de $100.000 y **ningún** pago mensual confirmado; la ficha muestra «$100.000 / $150.000» y el botón gris «Pagar con abono» (bloqueado hasta completar el arriendo); el semáforo sigue DA-010 (rojo si el día de pago ya llegó); con «+ Abono» de $50.000 el botón pasa a verde y, con «Pagar con abono», el mes se confirma por $150.000.
   - **Verificación:** `lib/negocio/alta.test.ts` (parcial ⇒ `confirmarMesEntrada === null` y el abono queda en el ciclo) y `lib/validaciones/alta.test.ts` (0 < recibido < monto; sin parcial en registro histórico). En producción, consulta de solo lectura: 1 `Abono` y 0 `PagoMensual` del mes de entrada.
 
+- `[CA-009]` **Dado** que Daniel se comprometió a pagar el día 20 (el administrador registró una prórroga temporal con fecha 20), el mes sigue sin pago confirmado y el administrador tiene un dispositivo registrado, **Cuando** corre el cron diario de avisos el día 20, **Entonces** el dispositivo recibe una notificación «Compromiso de pago» con el nombre y la habitación de Daniel, y al día siguiente no recibe otra por la misma prórroga; si Daniel ya había pagado el mes, no recibe ninguna.
+  - **Verificación:** tests en `lib/negocio/avisos.test.ts` (a quién y cuándo se avisa), `lib/push/cron.test.ts` (una sola vez) y `lib/push/cron-ruta.test.ts` (cableado del cron con la base simulada). En producción (solo lectura): consulta de `AvisoCompromiso` tras el día comprometido, con 1 fila por prórroga avisada. NO se verifica llamando a `GET /api/push/cron` a mano: ejecuta el cron real, manda las notificaciones y consume la reserva única; la forma de su respuesta (`compromisos: { detectados, avisados, ... }`) la fija `lib/push/cron-ruta.test.ts`. Que la notificación aparezca en el iPhone solo se comprueba en el teléfono.
+
 ---
 
 ## §15. Trazabilidad
 
 | Objetivo | Procesos | Reglas | Criterios de aceptación |
 |----------|----------|--------|------------------------|
-| OB-001 | PR-001 a PR-010, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-021 | CA-001 a CA-008 |
+| OB-001 | PR-001 a PR-011, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-022 | CA-001 a CA-009 |

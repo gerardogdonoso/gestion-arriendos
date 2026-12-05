@@ -1,6 +1,6 @@
 # Decisiones de negocio — comportamientos INTENCIONALES
 
-**Última actualización:** 2026-10-06
+**Última actualización:** 2026-10-07
 **Fuente de verdad:** `docs/BRD.md` · complementa reglas RN con el criterio del dueño.
 
 > **Para auditorías (humanas o de agentes):** los comportamientos de este documento
@@ -204,6 +204,43 @@ ficha. Antes el verde decía «Pagar con créditos».
 **Dónde:** `lib/validaciones/alta.ts` (`validarPrimerPago`), `lib/negocio/alta.ts` (`planAlta`),
 `app/api/arrendatarios/route.ts`, `components/arrendatarios/ArrendatarioForm.tsx`,
 `components/pagos/PagarMesButton.tsx`. Reglas `RN-015`, `RN-018`; criterios `CA-002`, `CA-008`.
+
+---
+
+## D-10 · El compromiso de pago es la prórroga temporal, y avisa el MISMO día
+
+**Qué hace:** cuando hay una prórroga **temporal** (por ejemplo «se comprometió a pagar el 20»), el
+cron diario de avisos manda al iPhone una notificación «Compromiso de pago» el día de esa fecha,
+solo si el mes de la fecha sigue sin pago confirmado. Una sola vez por prórroga. Si la persona ya
+pagó, no llega nada. Si cambia la fecha (otra prórroga temporal del mismo mes), solo cuenta la última.
+
+**Por qué:** pedido del dueño (2026-10-07): programar una notificación en el iPhone porque «la
+persona se comprometió a pagar el día 20 de este mes». Se propuso reutilizar la prórroga temporal
+en vez de crear una pantalla nueva y avisar el mismo día de la fecha; el dueño respondió «puedes
+implementar».
+
+**Consecuencias esperadas (no son bug):**
+- La prórroga temporal **sigue sin mover el rojo ni el aviso «Venció el plazo»** (RN-020). Una persona
+  con día de pago 5 y compromiso el 20 recibe el aviso de vencimiento el 5 y, si sigue sin pagar, el de
+  compromiso el 20: son dos avisos distintos a propósito.
+- Llega por la mañana (el mismo cron de las 12:00 UTC, sin hora exacta). Si el compromiso se registra el
+  mismo día, después de que ya corrió el cron, el aviso sale al día siguiente (margen de 2 días, CB-012).
+- NO existe un aviso «el día siguiente, si no pagó»: se puede sumar si el dueño lo pide.
+- Sin dispositivos registrados no se envía ni se guarda nada (CB-010).
+- **La fecha define el mes:** si se da plazo hasta el 2 de noviembre para pagar octubre, el aviso mira
+  NOVIEMBRE (CB-016). Es la regla de toda la app (una prórroga temporal pertenece al mes de su fecha);
+  si molesta, registrar el compromiso dentro del mes que se debe.
+- Si la fecha comprometida coincide con el día de pago normal, el mismo día pueden llegar el aviso de
+  vencimiento y el de compromiso: son dos avisos distintos a propósito.
+- Una prórroga **permanente** registrada después reemplaza al compromiso, sea cual sea el mes de su fecha.
+- `nuevaFechaPago` debe guardarse a mediodía (así lo hace `POST /api/prorrogas`): una fecha guardada a
+  medianoche UTC se leería un día antes en Chile (el mismo cuidado que `fechaEntrada`).
+- Si el aviso de vencimiento lanza una excepción ese día, el de compromiso no corre; se reintenta al día
+  siguiente, dentro del margen de 2 días.
+
+**Dónde:** `lib/negocio/avisos.ts` (`compromisosDePagoRecientes`, `construirAvisoCompromiso`),
+`lib/push/cron.ts` (`enviarAvisosDeCompromiso`), `app/api/push/cron/route.ts`, tabla `AvisoCompromiso`.
+Regla `RN-022`; criterio `CA-009`; decisión técnica `DT-007`.
 
 ---
 

@@ -133,7 +133,9 @@ export default function ProrrogaForm({
             <div className="flex-1">
               <div className="font-medium text-sm">Temporal (solo un mes)</div>
               <div className="text-xs text-gray-500 mt-0.5">
-                Solo aplica al mes de la fecha elegida. Sin penalización.
+                Solo aplica al mes de la fecha elegida. Sin penalización. Te llega un aviso al celular la
+                mañana de esa fecha (si la registras ese mismo día, la mañana siguiente) si el mes sigue sin
+                pago confirmado, con los avisos activados.
               </div>
             </div>
           </label>
