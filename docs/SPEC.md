@@ -84,7 +84,7 @@ type HabitacionVista = {
 - Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
 - Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
 - Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
-- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre / círculo violeta con un número = prórroga vigente, el día que prometió pagar (RN-023)
+- Leyenda, en este orden: 🟢 Al día / 🟡 Por vencer / 🔴 Vencido / círculo violeta con un número = «Prórroga» (el número es el día que prometió pagar, RN-023). Sin «Libre»: la tarjeta libre ya dice «Libre». Espacio `gap-3`: a 375 px de ancho las 4 entradas caben en una línea (336 de 343 px). Pedido del dueño el 2026-12-08.
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
 - Nav inferior: **Recaudación · Boletas · Prórrogas · Avisos · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)

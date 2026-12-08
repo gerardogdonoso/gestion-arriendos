@@ -126,8 +126,8 @@ export default async function HabitacionGrid() {
         </span>
       </div>
 
-      {/* Leyenda */}
-      <div className="flex flex-wrap gap-4 text-sm text-gray-600">
+      {/* Leyenda — gap-3: a 375 px de ancho las 4 entradas caben en una línea (336 de 343 px; medido el 2026-12-08) */}
+      <div className="flex flex-wrap gap-3 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Al día
         </span>
@@ -135,14 +135,12 @@ export default async function HabitacionGrid() {
           <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none">15</span>
-          Prórroga (día que prometió pagar)
-        </span>
-        <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido
         </span>
+        {/* Sin «Libre»: la tarjeta libre ya dice «Libre» (pedido del dueño, 2026-12-08) */}
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-gray-400 inline-block" /> Libre
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none">15</span>
+          Prórroga
         </span>
       </div>
 
