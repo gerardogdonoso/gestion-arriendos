@@ -89,7 +89,7 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             deudaVencida
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, primerDeuda),
-          // RN-023: la etiqueta se ve mientras la prórroga esté vigente. Se va sola cuando se paga
+          // RN-023: el círculo violeta se ve mientras la prórroga esté vigente. Se va sola cuando se paga
           // el mes de su fecha, cuando la fecha pasa sin pago, si se anula o si otra la reemplaza.
           prorroga: (() => {
             const p = prorrogaVigente(arrendatario.prorrogas, arrendatario.pagosMensuales, hoy);
@@ -135,7 +135,7 @@ export default async function HabitacionGrid() {
           <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-flex items-center justify-center min-w-[1.5rem] h-5 px-1 rounded-md bg-violet-600 text-white text-xs font-bold leading-none">15</span>
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none">15</span>
           Prórroga (día que prometió pagar)
         </span>
         <span className="flex items-center gap-1.5">

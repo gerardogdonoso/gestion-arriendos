@@ -124,7 +124,7 @@ export default async function ProrrogasPage() {
                       className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
                     >
                       <span
-                        className="flex-shrink-0 inline-flex items-center justify-center min-w-[1.75rem] h-7 px-1 rounded-md bg-violet-600 text-white text-sm font-bold"
+                        className="flex-shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-violet-600 text-white text-sm font-bold"
                         aria-hidden="true"
                       >
                         {fecha.dia}

@@ -124,7 +124,7 @@ function estadoSinBaja(
 }
 
 /**
- * La prórroga vigente que muestra la grilla (la etiqueta con el día), o `null`. Si hubiera una
+ * La prórroga vigente que muestra la grilla (el círculo violeta con el día), o `null`. Si hubiera una
  * temporal y una permanente vigentes a la vez, se muestra la temporal: es el compromiso más próximo.
  */
 export function prorrogaVigente<T extends ProrrogaParaEstado>(

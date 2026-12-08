@@ -1,6 +1,11 @@
 # CHANGELOG — cambios con evidencia (C-3)
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
+## 2026-12-08 — La marca de prórroga de la grilla pasa a ser un círculo (TASK-7, RN-023)
+- Qué: la marca violeta con el día prometido era un cuadrado de esquinas redondeadas; ahora es un círculo en sus tres lugares: la tarjeta de la habitación (24 px), la leyenda de la grilla (20 px) y la lista de vigentes de `/prorrogas` (28 px). Solo cambia la forma (`rounded-full` con ancho y alto fijos); no cambia ninguna regla.
+- Por qué: pedido del dueño el 2026-12-08, ya en producción: «donde dice prórroga 15 me gustaría que fuera un círculo».
+- Verificado: medido a 375 px con el CSS real: el día de dos cifras («28») cabe con 4 px libres a cada lado y el círculo sigue a 7 px del número de la habitación en el peor caso; `npx tsc --noEmit`, `npx vitest run` y puerta de docs en la fila del TEST-LOG.
+
 ## 2026-12-05 — Prórrogas: vigentes, historial y anular; etiqueta violeta en la grilla (TASK-7, RN-023, D-12, DT-008)
 - Qué: `/prorrogas` separa «Vigentes» (las temporales con «Anular») del «Historial» plegado, con el motivo de cada una (mes pagado, cambió la fecha, no pagó en la fecha, anulada, multa pagada, dado de baja). El estado lo calcula `lib/negocio/estado-prorroga.ts`, sin guardar nada salvo la anulación (columna nueva `anuladaEn`, migración `20261205000000_add_prorroga_anulada`). La grilla cambia el punto amarillo por una etiqueta violeta con el día prometido, que se va sola cuando la prórroga deja de estar vigente. `PATCH /api/prorrogas/[id]/anular` (solo temporales). Una anulada no avisa ni reemplaza a otra: aviso push, cron de WhatsApp, `GET /api/habitaciones` y `GET /api/arrendatarios/[id]` la ignoran; la regla de «reemplazada» se comparte con el aviso de compromiso.
 - Por qué: pedido del dueño: no podía sacar una prórroga ya resuelta, quería su historial en la misma página, el punto amarillo no desaparecía nunca por sí solo y no se distinguía del amarillo «Por vencer». Regla del dueño en D-12.

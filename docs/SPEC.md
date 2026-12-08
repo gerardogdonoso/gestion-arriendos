@@ -84,7 +84,7 @@ type HabitacionVista = {
 - Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
 - Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
 - Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
-- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre / etiqueta violeta con un número = prórroga vigente, el día que prometió pagar (RN-023)
+- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre / círculo violeta con un número = prórroga vigente, el día que prometió pagar (RN-023)
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
 - Nav inferior: **Recaudación · Boletas · Prórrogas · Avisos · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)
@@ -249,7 +249,7 @@ type ArrendatarioDetalle = {
 
 **Layout:**
 - Total de multas pendientes (permanentes con `penalizacionPagada = false`), solo si hay.
-- **Vigentes (n)**, ordenadas por fecha. Cada fila: etiqueta violeta con el día, nombre, «Hab. piso-n» y «Paga el DD-MM-AAAA · faltan N días» (temporal) o «Permanente: paga el día N de cada mes» con la multa. Tocar la fila abre la ficha. Las temporales llevan «Anular» (`<AnularProrrogaButton>`: pide confirmación y llama `PATCH /api/prorrogas/[id]/anular`, §4.7.ter).
+- **Vigentes (n)**, ordenadas por fecha. Cada fila: círculo violeta (28 px) con el día, nombre, «Hab. piso-n» y «Paga el DD-MM-AAAA · faltan N días» (temporal) o «Permanente: paga el día N de cada mes» con la multa. Tocar la fila abre la ficha. Las temporales llevan «Anular» (`<AnularProrrogaButton>`: pide confirmación y llama `PATCH /api/prorrogas/[id]/anular`, §4.7.ter).
 - **Historial (n)**, plegado (`<details>`), la más reciente primero. Cada fila: nombre, habitación, «Prometió pagar el DD-MM-AAAA» (o el día de la permanente) y el motivo: «Mes pagado · registrado el …», «No pagó en la fecha» (con «nueva prórroga al …» si se registró otra), «Cambió la fecha al …», «Reemplazada por una prórroga permanente», «Anulada el …», «Multa pagada» o «Dado de baja antes de resolverla».
 - Una prórroga se registra desde la ficha (`/arrendatarios/[id]/prorroga`, `<ProrrogaForm>`), no desde esta página.
 
@@ -338,7 +338,7 @@ type Props = {
 - Altura fija: `h-24` en móvil
 - Fondo según estado: verde/amarillo/rojo/gris (libre)
 - Muestra: número (grande, bold), nombre (truncado), badge días
-- Prórroga vigente (`arrendatario.prorroga`, RN-023): etiqueta violeta (`bg-violet-600`, texto blanco, 24×24 px) arriba a la derecha con el día prometido; `title` y `aria-label` con la fecha completa. Reemplaza el punto amarillo, que se confundía con el amarillo «Por vencer» del semáforo. Medido el 2026-12-05 a 375 px de ancho: no toca el número de la habitación (7 px de separación en el peor caso, «19» con «28»); contraste 5,7:1.
+- Prórroga vigente (`arrendatario.prorroga`, RN-023): círculo violeta (`bg-violet-600 rounded-full`, texto blanco, 24×24 px; 20 px en la leyenda) arriba a la derecha con el día prometido; `title` y `aria-label` con la fecha completa. Reemplaza el punto amarillo, que se confundía con el amarillo «Por vencer» del semáforo. Medido el 2026-12-05 a 375 px de ancho: no toca el número de la habitación (7 px de separación en el peor caso, «19» con «28»); contraste 5,7:1. El dueño pidió el círculo el 2026-12-08 (antes era un cuadrado de esquinas redondeadas); medido ese día a 375 px: el «28» cabe con 4 px libres a cada lado.
 
 ---
 
