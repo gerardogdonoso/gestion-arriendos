@@ -171,6 +171,8 @@ describe("GET /api/push/cron — compromiso de pago", () => {
     expect(args.where.prorrogas.some.nuevaFechaPago.lt).toEqual(new Date(Date.UTC(2026, 9, 22)));
     // Sin filtro: una prórroga posterior (fuera de la ventana) puede haber reemplazado a la que vence hoy.
     expect(args.select.prorrogas.where).toBeUndefined();
+    // RN-023: sin `anuladaEn` la función no sabría que una prórroga fue anulada y avisaría igual.
+    expect(args.select.prorrogas.select.anuladaEn).toBe(true);
   });
 
   it("si la persona ya pagó octubre, no reserva ni envía", async () => {

@@ -20,6 +20,7 @@ export async function GET() {
         pagosMensuales: {},
         prorrogas: {
           where: {
+            anuladaEn: null, // RN-023: una prórroga anulada no cuenta
             OR: [
               { tipo: "permanente" },
               { tipo: "temporal", mes: mesActual, anio: anioActual },

@@ -15,7 +15,7 @@ type HabitacionVista = {
     nombre: string;
     estadoPago: EstadoPago;
     diasRestantes: number;
-    tieneProrroga: boolean;
+    prorroga: { tipo: string; dia: number; mes: number } | null;
   };
 };
 
@@ -73,6 +73,25 @@ export default function HabitacionCard({ habitacion }: Props) {
         {numero}
       </span>
 
+      {/* Prórroga vigente (RN-023): el día que prometió pagar, en violeta para no confundirse con el semáforo */}
+      {arrendatario?.prorroga && (() => {
+        const { tipo, dia, mes } = arrendatario.prorroga;
+        const fecha = `${String(dia).padStart(2, "0")}-${String(mes).padStart(2, "0")}`;
+        const texto =
+          tipo === "permanente"
+            ? `Prórroga permanente: paga el día ${dia}, multa sin pagar`
+            : `Prórroga: prometió pagar el ${fecha}`;
+        return (
+          <span
+            className="absolute top-2 right-2 inline-flex items-center justify-center min-w-[1.5rem] h-6 px-1 rounded-md bg-violet-600 text-white text-xs font-bold leading-none"
+            title={texto}
+            aria-label={texto}
+          >
+            {dia}
+          </span>
+        );
+      })()}
+
       {estado === "activo" && arrendatario ? (
         <>
           {/* Nombre truncado */}
@@ -88,14 +107,9 @@ export default function HabitacionCard({ habitacion }: Props) {
                 <span className={`text-xs font-medium ${vencido ? "text-red-600" : "text-gray-500"}`}>
                   {texto}
                 </span>
-                <div className="flex items-center gap-0.5">
-                  {arrendatario.tieneProrroga && (
-                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 bg-yellow-400" title="Prórroga vigente" />
-                  )}
-                  <span
-                    className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
-                  />
-                </div>
+                <span
+                  className={`w-3 h-3 rounded-full flex-shrink-0 ${BADGE_COLOR[estadoKey]}`}
+                />
               </div>
             );
           })()}

@@ -1,96 +1,93 @@
-// Lista consolidada de prórrogas activas + accesos rápidos
-// BRD: PR-003 | SPEC §2.6
+// Prórrogas: las vigentes (con «Anular») y el historial de todas las demás, con el motivo.
+// BRD: PR-003, RN-023, CB-017, CB-018 | SPEC §2.6 | D-12
 
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { ymdEnChile } from "@/lib/negocio/semaforo";
+import { estadoProrroga, type EstadoProrroga } from "@/lib/negocio/estado-prorroga";
+import AnularProrrogaButton from "@/components/prorrogas/AnularProrrogaButton";
 
-const MESES = [
-  "", "Ene", "Feb", "Mar", "Abr", "May", "Jun",
-  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
-];
+type Ymd = { anio: number; mes: number; dia: number };
 
-// Fecha (Y/M/D) interpretada en TZ Chile, para evitar drift por UTC en Vercel.
-function ymdChile(d: Date): { anio: number; mes: number; dia: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Santiago",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  return { anio: get("year"), mes: get("month"), dia: get("day") };
-}
+const fechaStr = (f: Ymd) =>
+  `${String(f.dia).padStart(2, "0")}-${String(f.mes).padStart(2, "0")}-${f.anio}`;
+const fechaDe = (d: Date) => fechaStr(ymdEnChile(d));
 
-function diasEntre(desde: { anio: number; mes: number; dia: number }, hasta: { anio: number; mes: number; dia: number }): number {
+function diasEntre(desde: Ymd, hasta: Ymd): number {
   const a = Date.UTC(desde.anio, desde.mes - 1, desde.dia);
   const b = Date.UTC(hasta.anio, hasta.mes - 1, hasta.dia);
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
 
+/** Por qué una prórroga pasó al historial, en palabras del dueño, y el color del texto. */
+function motivo(e: EstadoProrroga): { texto: string; color: string } {
+  switch (e.estado) {
+    case "pagada":
+      return {
+        texto: e.registradoEl ? `Mes pagado · registrado el ${fechaDe(e.registradoEl)}` : "Mes pagado",
+        color: "text-green-700",
+      };
+    case "no_pago":
+      return {
+        texto: e.por
+          ? `No pagó en la fecha · nueva prórroga al ${fechaDe(e.por.nuevaFechaPago)}`
+          : "No pagó en la fecha",
+        color: "text-red-700",
+      };
+    case "reemplazada":
+      return {
+        texto:
+          e.por.tipo === "permanente"
+            ? "Reemplazada por una prórroga permanente"
+            : `Cambió la fecha al ${fechaDe(e.por.nuevaFechaPago)}`,
+        color: "text-gray-700",
+      };
+    case "anulada":
+      return { texto: `Anulada el ${fechaDe(e.el)}`, color: "text-gray-600" };
+    case "multa_pagada":
+      return { texto: "Multa pagada", color: "text-gray-700" };
+    case "baja":
+      return { texto: "Dado de baja antes de resolverla", color: "text-gray-600" };
+    case "vigente":
+      return { texto: "Vigente", color: "text-violet-700" };
+  }
+}
+
 export default async function ProrrogasPage() {
   const hoy = new Date();
-  const h = ymdChile(hoy);
-  const mesActual = h.mes;
-  const anioActual = h.anio;
+  const h = ymdEnChile(hoy);
 
-  // Solo arrendatarios activos con prórroga vigente este mes
+  // Todas las personas con alguna prórroga, con TODAS sus prórrogas (para saber si una posterior
+  // reemplazó a otra) y sus meses pagados (para saber si se pagó el mes de la fecha).
   const arrendatarios = await prisma.arrendatario.findMany({
-    where: {
-      estado: "activo",
-      prorrogas: {
-        some: {
-          OR: [
-            { tipo: "permanente" },
-            { tipo: "temporal", mes: mesActual, anio: anioActual },
-          ],
-        },
-      },
-    },
-    orderBy: { habitacion: "asc" },
+    where: { prorrogas: { some: {} } },
     include: {
-      prorrogas: {
-        where: {
-          OR: [
-            { tipo: "permanente" },
-            { tipo: "temporal", mes: mesActual, anio: anioActual },
-          ],
-        },
-        orderBy: { createdAt: "desc" },
-      },
-      pagosMensuales: { select: { mes: true, anio: true } },
+      prorrogas: { orderBy: { createdAt: "desc" } },
+      pagosMensuales: { select: { mes: true, anio: true, confirmadoEn: true } },
     },
   });
 
-  // Para cada arrendatario, elegir la prórroga relevante y calcular fecha límite.
-  // Una temporal cuyo mes ya está pagado deja de ser vigente (se filtra).
-  const items = arrendatarios.flatMap((arr) => {
-    const p = arr.prorrogas.find(
-      (pr) =>
-        pr.tipo === "permanente" ||
-        !arr.pagosMensuales.some((pm) => pm.mes === pr.mes && pm.anio === pr.anio)
-    );
-    if (!p) return [];
-    const fechaProrroga = ymdChile(new Date(p.nuevaFechaPago));
-    // Permanente: la fecha relevante es el día-N del mes actual.
-    // Temporal: la fecha está ligada a su (mes, anio).
-    const deadline =
-      p.tipo === "permanente"
-        ? { anio: anioActual, mes: mesActual, dia: fechaProrroga.dia }
-        : fechaProrroga;
-    const dias = diasEntre(h, deadline);
-    return [{ arr, prorroga: p, deadline, dias, vencida: dias < 0 }];
-  });
+  const filas = arrendatarios.flatMap((arr) =>
+    arr.prorrogas.map((p) => ({
+      arr,
+      p,
+      fecha: ymdEnChile(p.nuevaFechaPago),
+      estado: estadoProrroga(p, arr.prorrogas, arr.pagosMensuales, hoy, arr.estado === "activo"),
+    }))
+  );
+  const ordenFecha = (a: (typeof filas)[number], b: (typeof filas)[number]) =>
+    a.p.nuevaFechaPago.getTime() - b.p.nuevaFechaPago.getTime() || a.p.id - b.p.id;
 
-  // Total deudas penalización pendientes
-  const todasProrrogas = await prisma.prorroga.findMany({
+  const vigentes = filas.filter((f) => f.estado.estado === "vigente").sort(ordenFecha);
+  const historial = filas.filter((f) => f.estado.estado !== "vigente").sort((a, b) => ordenFecha(b, a));
+
+  // Total de multas pendientes (prórrogas permanentes con la multa sin pagar)
+  const multasPendientes = await prisma.prorroga.findMany({
     where: { tipo: "permanente", penalizacionPagada: false },
   });
-  const deudaTotal = todasProrrogas.reduce(
-    (s, p) => s + (p.deudaPenalizacion ?? 0),
-    0
-  );
+  const deudaTotal = multasPendientes.reduce((s, p) => s + (p.deudaPenalizacion ?? 0), 0);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -100,86 +97,95 @@ export default async function ProrrogasPage() {
           <h1 className="text-xl font-bold text-gray-900">Prórrogas</h1>
         </div>
 
-        {/* Resumen deudas penalización */}
         {deudaTotal > 0 && (
-          <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 text-sm">
-            <p className="text-orange-700">
-              <span className="font-bold">${deudaTotal.toLocaleString("es-CL")}</span>{" "}
-              pendiente en penalizaciones ({todasProrrogas.length} prórroga{todasProrrogas.length !== 1 ? "s" : ""} permanente{todasProrrogas.length !== 1 ? "s" : ""})
-            </p>
-          </div>
+          <p className="text-sm text-orange-700">
+            <span className="font-bold">${deudaTotal.toLocaleString("es-CL")}</span>{" "}
+            pendiente en multas ({multasPendientes.length} prórroga{multasPendientes.length !== 1 ? "s" : ""} permanente{multasPendientes.length !== 1 ? "s" : ""})
+          </p>
         )}
 
-        {/* Prórrogas vigentes */}
-        {items.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-400">
-            No hay prórrogas vigentes este mes
-          </div>
-        ) : (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
-              <h2 className="font-semibold text-gray-800 text-sm">
-                Prórrogas vigentes ({items.length})
-              </h2>
-            </div>
-            <ul className="divide-y divide-gray-100">
-              {items.map(({ arr, prorroga: p, deadline, dias, vencida }) => {
+        {/* Vigentes */}
+        <section>
+          <h2 className="font-semibold text-gray-800 text-sm mb-2">Vigentes ({vigentes.length})</h2>
+          {vigentes.length === 0 ? (
+            <p className="text-sm text-gray-500">No hay prórrogas vigentes.</p>
+          ) : (
+            <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+              {vigentes.map(({ arr, p, fecha }) => {
                 const esTemporal = p.tipo === "temporal";
-                const fechaStr = `${String(deadline.dia).padStart(2, "0")}-${String(deadline.mes).padStart(2, "0")}-${deadline.anio}`;
-                const diasLabel =
-                  dias === 0
-                    ? "vence hoy"
-                    : dias > 0
-                    ? `faltan ${dias} día${dias === 1 ? "" : "s"}`
-                    : `vencida hace ${Math.abs(dias)} día${Math.abs(dias) === 1 ? "" : "s"}`;
+                const dias = diasEntre(h, fecha);
+                const detalle = esTemporal
+                  ? `Paga el ${fechaStr(fecha)} · ${dias === 0 ? "es hoy" : `faltan ${dias} día${dias === 1 ? "" : "s"}`}`
+                  : `Permanente: paga el día ${fecha.dia} de cada mes`;
                 return (
-                  <li key={arr.id}>
+                  <li key={p.id} className="flex items-center gap-2 pr-2">
                     <Link
                       href={`/arrendatarios/${arr.id}`}
-                      className="block px-4 py-3 hover:bg-gray-50"
+                      className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
                     >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`flex-shrink-0 w-3 h-3 rounded-full ${
-                            vencida ? "bg-red-500" : "bg-green-500"
-                          }`}
-                          aria-label={vencida ? "Vencida" : "Vigente"}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-0.5">
-                            <span className="font-medium text-gray-900 truncate">
-                              {arr.nombre}
+                      <span
+                        className="flex-shrink-0 inline-flex items-center justify-center min-w-[1.75rem] h-7 px-1 rounded-md bg-violet-600 text-white text-sm font-bold"
+                        aria-hidden="true"
+                      >
+                        {fecha.dia}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="font-medium text-gray-900 truncate">{arr.nombre}</span>
+                          <span className="text-xs text-gray-500 flex-shrink-0">
+                            Hab. {arr.piso}-{arr.habitacion}
+                          </span>
+                        </span>
+                        <span className="block text-xs text-gray-600">
+                          {detalle}
+                          {!esTemporal && (p.deudaPenalizacion ?? 0) > 0 && (
+                            <span className="text-orange-700">
+                              {" "}· multa ${(p.deudaPenalizacion ?? 0).toLocaleString("es-CL")}
                             </span>
-                            <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
-                              Hab. {arr.habitacion}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 text-xs flex-wrap">
-                            <span className="text-gray-600">
-                              Paga el <span className="font-mono">{fechaStr}</span>
-                            </span>
-                            <span>·</span>
-                            <span
-                              className={`font-medium ${
-                                vencida ? "text-red-600" : "text-green-700"
-                              }`}
-                            >
-                              {diasLabel}
-                            </span>
-                            {p.deudaPenalizacion && p.deudaPenalizacion > 0 && (
-                              <span className="text-orange-600 ml-auto">
-                                +${p.deudaPenalizacion.toLocaleString("es-CL")}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                          )}
+                        </span>
+                      </span>
+                    </Link>
+                    {esTemporal && (
+                      <AnularProrrogaButton prorrogaId={p.id} nombre={arr.nombre} fecha={fechaStr(fecha)} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Historial: plegado (revelación progresiva) */}
+        {historial.length > 0 && (
+          <details className="group">
+            <summary className="cursor-pointer select-none text-sm font-semibold text-gray-800 py-2">
+              Historial ({historial.length})
+            </summary>
+            <ul className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+              {historial.map(({ arr, p, fecha, estado }) => {
+                const m = motivo(estado);
+                return (
+                  <li key={p.id}>
+                    <Link href={`/arrendatarios/${arr.id}`} className="block px-4 py-3 hover:bg-gray-50">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium text-gray-900 truncate">{arr.nombre}</span>
+                        <span className="text-xs text-gray-500 flex-shrink-0">
+                          Hab. {arr.piso}-{arr.habitacion}
+                        </span>
+                      </span>
+                      <span className="block text-xs text-gray-600">
+                        {p.tipo === "temporal"
+                          ? `Prometió pagar el ${fechaStr(fecha)}`
+                          : `Permanente: día de pago cambiado al ${fecha.dia}`}
+                      </span>
+                      <span className={`block text-xs font-medium ${m.color}`}>{m.texto}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
-          </div>
+          </details>
         )}
       </div>
     </div>

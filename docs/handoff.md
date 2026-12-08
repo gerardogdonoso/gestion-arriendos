@@ -2,6 +2,11 @@
 > Rol: memoria (qué se hizo, qué quedó pendiente y cómo verificarlo).
 > NUNCA el lugar donde viven las reglas — las reglas se promueven a CLAUDE.md.
 
+## 2026-12-05 — Prórrogas: vigentes, historial y anular (TASK-7)
+- Pedido del dueño: poder sacar una prórroga, ver su historial en la misma página, que el punto amarillo desaparezca en algún momento y un color que se note. Su regla y la mitad que se le propuso: `docs/decisiones_negocio.md` D-12.
+- Hecho el 2026-12-05 y subido a `main` el 2026-12-08 con el OK del dueño: estado calculado (`lib/negocio/estado-prorroga.ts`), página con «Vigentes» e «Historial», «Anular» para temporales, etiqueta violeta en la grilla, anuladas fuera de los avisos. Verificación en `docs/CHANGELOG.md` y `docs/TEST-LOG.md`.
+- Pendiente: (1) que el dueño vea la hab 2-3 con la etiqueta «15» y la página; recién ahí TASK-7 `[x]`; (2) el 15-dic sigue en pie la prueba de TASK-6 (aviso «Compromiso de pago» de Benjamín si diciembre sigue sin pago).
+
 ## 2026-12-05 — Sobrante de abonos que se perdía (B-008) y abonos que no se veían (B-009)
 - Hallazgo (solo lectura): Benjamín (hab 2-3) tenía 110.000 abonados de noviembre; el 1-dic (00:47 en Chile) se registraron 170.000 y 21 s después se pagó noviembre. El crédito quedó en 0: los 130.000 que sobraban, que eran de diciembre, se perdían porque el ciclo se cortaba en cada pago (B-008). Barrido de las 108 confirmaciones de la historia: es el único caso.
 - Corregido en la conversación (lo dije mal y lo rectifiqué con el código): la lista completa de abonos SÍ existe, en «+ Abono» («Abonos registrados», con editar y eliminar); la ficha no lista abonos (solo el crédito y, con crédito 0, «Sin abonos registrados»). Esa lista mostraba cada fecha un día antes en Chile (1-dic se veía 30-11). El 5-nov hay DOS registros (40.000 y 110.000), no uno de 150.000: lo confirman los números 177 y 178, 33 s entre ambos y el pago de octubre en medio; el formulario crea un registro por envío.

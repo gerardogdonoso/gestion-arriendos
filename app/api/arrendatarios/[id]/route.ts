@@ -29,7 +29,8 @@ export async function GET(_req: Request, { params }: Params) {
       include: {
         abonos: { orderBy: { fechaAbono: "desc" } },
         pagosMensuales: { orderBy: [{ anio: "desc" }, { mes: "desc" }] },
-        prorrogas: { orderBy: { createdAt: "desc" } },
+        // RN-023: una prórroga anulada no cuenta para la fecha de pago del mes
+        prorrogas: { where: { anuladaEn: null }, orderBy: { createdAt: "desc" } },
       },
     });
 

@@ -421,6 +421,26 @@ describe("compromisosDePagoRecientes — prórroga reemplazada por otra posterio
   });
 });
 
+describe("compromisosDePagoRecientes — prórroga anulada (RN-023)", () => {
+  it("una prórroga anulada no avisa el día comprometido", () => {
+    const anulada = conCompromiso({ prorrogas: [prorroga({ anuladaEn: registrada(10) })] });
+
+    expect(compromisosDePagoRecientes([anulada], dia(2026, 10, 20), [])).toEqual([]);
+  });
+
+  it("una prórroga posterior anulada no reemplaza a la anterior: la anterior avisa", () => {
+    const conNuevaAnulada = conCompromiso({
+      prorrogas: [
+        prorroga({ id: 1, nuevaFechaPago: dia(2026, 10, 20), createdAt: registrada(6) }),
+        prorroga({ id: 2, nuevaFechaPago: dia(2026, 10, 25), createdAt: registrada(15), anuladaEn: registrada(16) }),
+      ],
+    });
+
+    expect(compromisosDePagoRecientes([conNuevaAnulada], dia(2026, 10, 20), []).map((c) => c.prorrogaId)).toEqual([1]);
+    expect(compromisosDePagoRecientes([conNuevaAnulada], dia(2026, 10, 25), [])).toEqual([]);
+  });
+});
+
 describe("compromisosDePagoRecientes — bordes de calendario y hora de Chile", () => {
   it("usa el día de CHILE: a las 22:30 del 19 en Chile todavía no es el 20; a las 00:30 del 20 sí", () => {
     const aun19EnChile = new Date("2026-10-20T02:30:00Z"); // 19-oct 22:30 (UTC-4) o 23:30 (UTC-3); ya es 20 en UTC

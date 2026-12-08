@@ -271,6 +271,23 @@ editar abono, `POST /api/pagos-mensuales` y el cierre por baja. Regla `RN-018`; 
 
 ---
 
+## D-12 · Una prórroga deja de estar vigente sola, se puede anular y queda en el historial
+
+**Qué hace:** la página de prórrogas separa las **vigentes** del **historial**. Una prórroga temporal deja de estar vigente cuando se paga el mes de su fecha, cuando se registra otra que la reemplaza, cuando llega su fecha sin pago (al día siguiente, aunque no se registre otra) o cuando el administrador la **anula**. Ninguna se borra: todas quedan en el historial con el motivo. La grilla cambia el punto amarillo por una etiqueta violeta con el día prometido, que desaparece sola cuando la prórroga deja de estar vigente.
+
+**Por qué:** pedido del dueño (2026-12-05): «no tengo cómo eliminar la prórroga… podemos habilitar en la misma página de prórrogas un historial», «ese punto yo pienso que debe desaparecer en algún momento» y «hay que escoger un color mejor porque no se percibe bien la prórroga». Su regla: «si se paga el mes, la prórroga… queda sin efecto, pero queda el historial. Y pasa que si él no cumple, yo tengo que ingresar una nueva prórroga con la fecha de pago». La otra mitad (qué pasa si llega la fecha, no paga y no se registra otra: pasa sola al historial y la etiqueta se va) y «Anular» (la saca de vigentes y la deja en el historial) se le propusieron el mismo día y respondió «Claro».
+
+**Consecuencias esperadas (no son bug):**
+- «Mes pagado» se decide por el mes de la FECHA de la prórroga, igual que el aviso de compromiso (CB-016). Si se da plazo hasta el 2 de noviembre para pagar octubre, pagar octubre no la cierra; pagar noviembre sí, y si no, al día 3 pasa a «No pagó en la fecha». Para evitarlo, registrar el compromiso dentro del mes que se debe.
+- Una prórroga que pasó a «No pagó en la fecha» cambia a «Mes pagado» si ese mes se paga después: el historial muestra la fecha prometida y el día en que se registró el pago, y con eso se ve que fue tarde.
+- Anular no se deshace. Si se anuló por error, se registra una prórroga nueva.
+- Una prórroga anulada no cuenta para nada: si había reemplazado a otra anterior del mismo mes, la anterior vuelve a regir (CB-018).
+- La prórroga permanente no se anula: cambió el día de pago y tiene multa, y anularla exigiría recalcular ambos.
+
+**Dónde:** `lib/negocio/estado-prorroga.ts` (`estadoProrroga`, `prorrogaQueLaReemplaza`, `prorrogaVigente`), `app/(dashboard)/prorrogas/page.tsx`, `components/habitaciones/HabitacionGrid.tsx` y `HabitacionCard.tsx`, `PATCH /api/prorrogas/[id]/anular`, y el filtro de anuladas en el aviso push, el cron de WhatsApp, `GET /api/habitaciones` y `GET /api/arrendatarios/[id]`. Reglas `RN-022`, `RN-023`; casos `CB-017`, `CB-018`; criterio `CA-010`.
+
+---
+
 *Este documento nació de una auditoría orquestada (2026-07-19) y creció con la auditoría de
 documentación (2026-07-21). Varios de estos puntos fueron marcados como "bug" por una auditoría
 y el dueño los confirmó como intencionales. Se escriben aquí para no volver a pagar ese análisis

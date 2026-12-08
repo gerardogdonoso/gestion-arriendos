@@ -3,7 +3,7 @@
 **Fecha original:** 2026-04-29
 **Última actualización:** 2026-10-07
 **Estado:** Aprobado
-**Versión:** 1.4 — Aviso de compromiso de pago (AL-010, RN-022, CA-009) · v1.3: alta con abono parcial (RN-015, CA-008) · v1.2: avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
+**Versión:** 1.5 — Prórrogas vigentes, historial y anulación (PR-012, RN-023, DA-020, CB-017, CB-018, CA-010) · v1.4: aviso de compromiso de pago (AL-010, RN-022, CA-009) · v1.3: alta con abono parcial (RN-015, CA-008) · v1.2: avisos push al celular (AL-009) · v1.1: modelo Abono + PagoMensual
 
 > **Antes de auditar o marcar un "bug":** varios comportamientos que se ven raros desde el
 > código son **decisiones de negocio intencionales** (backfill de meses antiguos, la multa de
@@ -65,6 +65,7 @@
 - `[PR-009]` Aviso push de plazo vencido: una vez al día el sistema revisa qué plazos de pago vencieron sin pago confirmado y manda una notificación al celular del administrador por cada uno
 - `[PR-010]` Activar los avisos en un dispositivo: el administrador abre `/avisos` desde la app instalada en la pantalla de inicio, toca «Activar avisos», acepta el permiso del teléfono y puede pedir un aviso de prueba
 - `[PR-011]` Aviso push de compromiso de pago: una vez al día el sistema revisa las prórrogas temporales cuya fecha comprometida es hoy (o de los 2 días anteriores) y manda una notificación al celular del administrador por cada una cuyo mes sigue sin pago confirmado
+- `[PR-012]` Ver prórrogas (`/prorrogas`): las vigentes, cada temporal con «Anular», y el historial de las demás con el motivo por el que dejaron de regir (RN-023)
 
 ### Flujos alternativos
 
@@ -104,7 +105,8 @@
 - `[RN-019]` El aviso push se envía **una sola vez por cada plazo de pago vencido sin pago** (por arrendatario y mes). No se repite mientras la persona siga debiendo. Si vence otro mes sin pago, se avisa de ese otro mes, aunque la persona ya estuviera en rojo por un mes anterior.
 - `[RN-020]` "Vencido" es lo mismo que el rojo de la grilla (DA-010): llegó el día de pago vigente sin `PagoMensual` de ese mes, en hora de Chile; la prórroga temporal no lo mueve. El aviso solo cubre plazos que vencieron **hoy o en los 2 días anteriores** (por si una corrida falló): nunca avisa plazos antiguos, ni plazos que vencieron antes de que la persona entrara, ni a arrendatarios dados de baja. La prórroga temporal tampoco cambia este aviso: el compromiso de pago tiene el suyo (RN-022).
 - `[RN-021]` Los avisos push van solo al administrador, a todos los dispositivos que registró, y son independientes de WhatsApp: no requieren que WhatsApp esté configurado. La notificación no lleva montos ni teléfono, porque se ve en la pantalla de bloqueo.
-- `[RN-022]` **Compromiso de pago.** Una prórroga **temporal** es el compromiso de la persona de pagar ese día. El aviso push se envía **una sola vez por prórroga**, el día de la fecha comprometida (hora de Chile) o, si una corrida falló, dentro de los 2 días siguientes (mismo margen de RN-020), y **solo si el mes de esa fecha sigue sin `PagoMensual`**. No avisa a arrendatarios dados de baja, ni prórrogas permanentes, ni una prórroga **reemplazada**: la pisa otra posterior que sea permanente o temporal del mismo mes (gana la más reciente, igual que en el cron de WhatsApp). No mueve el rojo ni el aviso de vencimiento (RN-020): son dos avisos distintos. Rige RN-021 (solo al administrador, todos sus dispositivos, sin montos ni teléfono). Ver `docs/decisiones_negocio.md` D-10.
+- `[RN-022]` **Compromiso de pago.** Una prórroga **temporal** es el compromiso de la persona de pagar ese día. El aviso push se envía **una sola vez por prórroga**, el día de la fecha comprometida (hora de Chile) o, si una corrida falló, dentro de los 2 días siguientes (mismo margen de RN-020), y **solo si el mes de esa fecha sigue sin `PagoMensual`**. No avisa a arrendatarios dados de baja, ni prórrogas permanentes, ni una prórroga **reemplazada**: la pisa otra posterior que sea permanente o temporal del mismo mes (gana la más reciente, igual que en el cron de WhatsApp; una anulada no pisa a ninguna), ni una prórroga **anulada** (RN-023). No mueve el rojo ni el aviso de vencimiento (RN-020): son dos avisos distintos. Rige RN-021 (solo al administrador, todos sus dispositivos, sin montos ni teléfono). Ver `docs/decisiones_negocio.md` D-10.
+- `[RN-023]` **Vigencia de una prórroga.** Una prórroga temporal está **vigente** desde que se registra hasta su fecha (incluida, en hora de Chile) mientras el mes de esa fecha siga sin `PagoMensual` (CB-016), ninguna posterior la haya reemplazado (RN-022) y no esté anulada. Cuando deja de estar vigente pasa al **historial** con su motivo: **mes pagado** (se confirmó el mes de su fecha; se muestra el día en que se registró ese pago), **cambió la fecha** (otra posterior la reemplazó el mismo día de su fecha o antes), **no pagó en la fecha** (llegó la fecha sin pago: pasa sola al día siguiente si no se registró otra, o en el momento en que se registra la nueva después de esa fecha), **anulada** (se muestra el día en que se anuló) o **dado de baja** (la persona se fue con la prórroga sin resolver). Una permanente está vigente mientras su multa siga sin pagar; con la multa pagada pasa al historial y su día de pago sigue cambiado. Solo una temporal se puede **anular**: deja de avisar, no reemplaza a ninguna otra y queda en el historial; la anulación no se deshace (si fue un error, se registra una prórroga nueva). La grilla marca la prórroga vigente con una etiqueta violeta con el día prometido y la quita sola cuando deja de estar vigente. Ver `docs/decisiones_negocio.md` D-12.
 
 ---
 
@@ -153,6 +155,7 @@
 - `[DA-011]` Tipo: temporal o permanente
 - `[DA-012]` Nueva fecha de pago (fecha calendario completa, DateTime)
 - `[DA-013]` Deuda de penalización calculada (si es permanente)
+- `[DA-020]` Fecha de anulación (`anuladaEn`): vacía si la prórroga no se anuló (RN-023)
 
 ### Recaudación
 
@@ -186,6 +189,8 @@
 - `[CB-014]` La persona paga antes de la mañana de la fecha comprometida → no se avisa. Si paga después de que llegó el aviso, el aviso ya salió y no se retira
 - `[CB-015]` Falla temporal del envío de un compromiso a todos los dispositivos: la prórroga no queda marcada como avisada y se reintenta en la corrida siguiente dentro del margen (igual que CB-011). Vale también si el fallo es una excepción (un dispositivo que lanza, o el borrado de uno caducado que falla): el aviso igual llega a los demás dispositivos y no queda reservado sin enviar
 - `[CB-016]` La fecha comprometida cae en un mes distinto del que se debe (por ejemplo se da plazo hasta el 2 de noviembre para pagar octubre) → el aviso mira el mes de la FECHA (noviembre): sale si noviembre sigue sin pago, aunque la persona ya haya pagado octubre. Es la misma regla de la lista de prórrogas (una prórroga temporal pertenece al mes de su fecha). Si molesta, registrar el compromiso dentro del mes que se debe
+- `[CB-017]` Llega la fecha de una prórroga temporal, el mes sigue sin pago y el administrador no registra otra → al día siguiente pasa sola al historial como «No pagó en la fecha» y la etiqueta de la grilla desaparece. Si después se paga ese mes, el historial pasa a decir «Mes pagado» con el día en que se registró el pago, junto a la fecha que había prometido (RN-023)
+- `[CB-018]` Se anula una prórroga temporal que había reemplazado a otra anterior del mismo mes → la anterior vuelve a regir como si la anulada no existiera: vuelve a «Vigentes» si su fecha no pasó, y su aviso de compromiso puede salir (RN-022, RN-023)
 
 ---
 
@@ -283,10 +288,13 @@ Cada CA tiene **método de verificación explícito** para que un agente o QA pu
 - `[CA-009]` **Dado** que Daniel se comprometió a pagar el día 20 (el administrador registró una prórroga temporal con fecha 20), el mes sigue sin pago confirmado y el administrador tiene un dispositivo registrado, **Cuando** corre el cron diario de avisos el día 20, **Entonces** el dispositivo recibe una notificación «Compromiso de pago» con el nombre y la habitación de Daniel, y al día siguiente no recibe otra por la misma prórroga; si Daniel ya había pagado el mes, no recibe ninguna.
   - **Verificación:** tests en `lib/negocio/avisos.test.ts` (a quién y cuándo se avisa), `lib/push/cron.test.ts` (una sola vez) y `lib/push/cron-ruta.test.ts` (cableado del cron con la base simulada). En producción (solo lectura): consulta de `AvisoCompromiso` tras el día comprometido, con 1 fila por prórroga avisada. NO se verifica llamando a `GET /api/push/cron` a mano: ejecuta el cron real, manda las notificaciones y consume la reserva única; la forma de su respuesta (`compromisos: { detectados, avisados, ... }`) la fija `lib/push/cron-ruta.test.ts`. Que la notificación aparezca en el iPhone solo se comprueba en el teléfono.
 
+- `[CA-010]` **Dado** que Benjamín tiene una prórroga temporal al día 15 y diciembre sin pago, **Cuando** el administrador abre `/prorrogas`, **Entonces** la ve en «Vigentes» con el botón «Anular», y la grilla muestra en su habitación una etiqueta violeta «15»; si se paga diciembre, o si llega el día 16 sin pago, la prórroga pasa al «Historial» («Mes pagado» o «No pagó en la fecha») y la etiqueta desaparece; si el administrador la anula, pasa al historial como «Anulada» y el día 15 no llega el aviso de compromiso.
+  - **Verificación:** `lib/negocio/estado-prorroga.test.ts` (estados y etiqueta de la grilla), `lib/negocio/avisos.test.ts` (una anulada no avisa ni reemplaza a otra), `lib/prorrogas/anular-ruta.test.ts` (la ruta solo guarda `anuladaEn`). En producción (solo lectura): el estado de cada prórroga calculado con la función real. Que la etiqueta y la página se vean así solo se comprueba en el teléfono.
+
 ---
 
 ## §15. Trazabilidad
 
 | Objetivo | Procesos | Reglas | Criterios de aceptación |
 |----------|----------|--------|------------------------|
-| OB-001 | PR-001 a PR-011, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-022 | CA-001 a CA-009 |
+| OB-001 | PR-001 a PR-012, PR-ALT-001 a PR-ALT-004 | RN-001 a RN-023 | CA-001 a CA-010 |

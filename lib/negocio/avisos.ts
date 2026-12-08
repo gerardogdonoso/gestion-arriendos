@@ -10,6 +10,7 @@
 // prórroga temporal ("se comprometió a pagar el día 20") y deja el rojo donde estaba.
 
 import { ymdEnChile } from "@/lib/negocio/semaforo";
+import { prorrogaQueLaReemplaza } from "@/lib/negocio/estado-prorroga";
 
 /** Forma mínima que necesita el cálculo (permite testear sin DB). */
 export type ArrendatarioParaAviso = {
@@ -131,6 +132,8 @@ export type ProrrogaParaAviso = {
   tipo: string; // "temporal" | "permanente"
   nuevaFechaPago: Date;
   createdAt: Date;
+  /** RN-023: una prórroga anulada no avisa ni reemplaza a otra. */
+  anuladaEn?: Date | null;
 };
 
 export type ArrendatarioParaCompromiso = {
@@ -156,13 +159,6 @@ export type CompromisoDePago = {
   anio: number;
 };
 
-/** Una prórroga posterior pisa a la anterior; con la misma hora de registro gana el id mayor. */
-function esPosterior(a: ProrrogaParaAviso, b: ProrrogaParaAviso): boolean {
-  const ta = a.createdAt.getTime();
-  const tb = b.createdAt.getTime();
-  return ta > tb || (ta === tb && a.id > b.id);
-}
-
 /**
  * Prórrogas temporales cuya fecha comprometida cayó hoy (o dentro del margen), con el mes de
  * esa fecha todavía sin PagoMensual y sin aviso previo. Cada elemento es un aviso por enviar.
@@ -172,7 +168,9 @@ function esPosterior(a: ProrrogaParaAviso, b: ProrrogaParaAviso): boolean {
  *   sin pago (igual que la lista de prórrogas, que descarta las temporales de meses pagados).
  * - Una prórroga REEMPLAZADA no avisa: la pisa una permanente posterior, o una temporal
  *   posterior del mismo mes (la persona cambió la fecha). Es la misma regla de "prórroga
- *   vigente" del cron de WhatsApp: gana la más reciente.
+ *   vigente" del cron de WhatsApp: gana la más reciente. La regla vive en
+ *   `prorrogaQueLaReemplaza` (estado-prorroga.ts), la misma que usa la lista de prórrogas.
+ * - Una prórroga ANULADA no avisa y no reemplaza a otra (RN-023).
  * - Una sola vez por prórroga (`yaAvisados`); el margen cubre una corrida fallida (RN-020).
  *
  * @param hoy  Se interpreta en zona horaria de Chile (Vercel corre en UTC).
@@ -194,6 +192,7 @@ export function compromisosDePagoRecientes(
 
     for (const p of arr.prorrogas) {
       if (p.tipo !== "temporal") continue;
+      if (p.anuladaEn) continue; // RN-023: el administrador la anuló
       if (avisados.has(p.id)) continue; // ya se avisó (una sola vez por prórroga)
 
       const f = ymdEnChile(p.nuevaFechaPago);
@@ -202,14 +201,7 @@ export function compromisosDePagoRecientes(
       if (fechaMs < desdeMs) continue; // pasó hace demasiado: no se avisa el pasado
       if (arr.pagosMensuales.some((pm) => pm.mes === f.mes && pm.anio === f.anio)) continue; // ya pagó
 
-      const reemplazada = arr.prorrogas.some((q) => {
-        if (q.id === p.id || !esPosterior(q, p)) return false;
-        if (q.tipo === "permanente") return true;
-        if (q.tipo !== "temporal") return false;
-        const fq = ymdEnChile(q.nuevaFechaPago);
-        return fq.mes === f.mes && fq.anio === f.anio;
-      });
-      if (reemplazada) continue;
+      if (prorrogaQueLaReemplaza(p, arr.prorrogas)) continue; // la pisa otra posterior no anulada
 
       resultado.push({
         prorrogaId: p.id,

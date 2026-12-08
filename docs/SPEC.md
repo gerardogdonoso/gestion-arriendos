@@ -2,7 +2,7 @@
 
 **Fecha original:** 2026-05-16
 **Última actualización:** 2026-12-05
-**Estado:** Actualizado — refleja la implementación desplegada en producción (el aviso de compromiso de pago, TASK-6, se desplegó el 2026-12-05)
+**Estado:** Actualizado — refleja la implementación desplegada en producción (el aviso de compromiso de pago, TASK-6, se desplegó el 2026-12-05; la vigencia, el historial y la anulación de prórrogas, TASK-7, se subió el 2026-12-08: §2.1, §2.6, §3.2, §4.7.ter, §5.7b y §5.7c)
 **Fuente de verdad:** `docs/BRD.md`
 **Stack:** Next.js 16 (App Router) · TypeScript · Prisma · PostgreSQL (Neon) · Tailwind CSS
 
@@ -75,7 +75,7 @@ type HabitacionVista = {
     nombre: string
     estadoPago: 'pagado' | 'al_dia' | 'pendiente' | 'vencido'
     diasRestantes: number  // días hasta fecha de pago vigente (negativo = vencido)
-    tieneProrroga: boolean
+    prorroga: { tipo: string; dia: number; mes: number } | null  // prórroga vigente (RN-023): su día y mes en hora de Chile
   }
 }
 ```
@@ -84,7 +84,7 @@ type HabitacionVista = {
 - Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
 - Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
 - Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
-- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre
+- Leyenda: 🟢 Al día/Pagado / 🟡 Por vencer / 🔴 Vencido / ⚪ Libre / etiqueta violeta con un número = prórroga vigente, el día que prometió pagar (RN-023)
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
 - Nav inferior: **Recaudación · Boletas · Prórrogas · Avisos · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)
@@ -243,13 +243,15 @@ type ArrendatarioDetalle = {
 
 ### 2.6 `/prorrogas` — Gestión de prórrogas
 
-**BRD:** PR-003, PR-ALT-002, PR-ALT-003, RN-004, RN-005, RN-006
+**BRD:** PR-003, PR-012, PR-ALT-002, PR-ALT-003, RN-004, RN-005, RN-006, RN-022, RN-023, CB-016, CB-017, CB-018
 
-**Descripción:** Listado de arrendatarios activos con acceso rápido a registrar prórrogas.
+**Descripción:** las prórrogas vigentes y el historial de todas las demás. El estado de cada una lo calcula `estadoProrroga` (§5.7c) con TODAS las prórrogas de la persona y sus meses pagados.
 
 **Layout:**
-- Tabla: nombre, habitación, fecha pago vigente, prórroga activa (sí/no), acción
-- Botón "Nueva prórroga" por fila → abre modal `<ProrrogaForm>`
+- Total de multas pendientes (permanentes con `penalizacionPagada = false`), solo si hay.
+- **Vigentes (n)**, ordenadas por fecha. Cada fila: etiqueta violeta con el día, nombre, «Hab. piso-n» y «Paga el DD-MM-AAAA · faltan N días» (temporal) o «Permanente: paga el día N de cada mes» con la multa. Tocar la fila abre la ficha. Las temporales llevan «Anular» (`<AnularProrrogaButton>`: pide confirmación y llama `PATCH /api/prorrogas/[id]/anular`, §4.7.ter).
+- **Historial (n)**, plegado (`<details>`), la más reciente primero. Cada fila: nombre, habitación, «Prometió pagar el DD-MM-AAAA» (o el día de la permanente) y el motivo: «Mes pagado · registrado el …», «No pagó en la fecha» (con «nueva prórroga al …» si se registró otra), «Cambió la fecha al …», «Reemplazada por una prórroga permanente», «Anulada el …», «Multa pagada» o «Dado de baja antes de resolverla».
+- Una prórroga se registra desde la ficha (`/arrendatarios/[id]/prorroga`, `<ProrrogaForm>`), no desde esta página.
 
 ---
 
@@ -336,6 +338,7 @@ type Props = {
 - Altura fija: `h-24` en móvil
 - Fondo según estado: verde/amarillo/rojo/gris (libre)
 - Muestra: número (grande, bold), nombre (truncado), badge días
+- Prórroga vigente (`arrendatario.prorroga`, RN-023): etiqueta violeta (`bg-violet-600`, texto blanco, 24×24 px) arriba a la derecha con el día prometido; `title` y `aria-label` con la fecha completa. Reemplaza el punto amarillo, que se confundía con el amarillo «Por vencer» del semáforo. Medido el 2026-12-05 a 375 px de ancho: no toca el número de la habitación (7 px de separación en el peor caso, «19» con «28»); contraste 5,7:1.
 
 ---
 
@@ -749,6 +752,24 @@ Marca la penalización de una prórroga permanente como pagada. Irreversible.
 // - prorroga.tipo === "permanente" → 400 si no
 // - prorroga.penalizacionPagada === false → 409 si ya pagada (RN-016)
 // Actualiza: prorroga.penalizacionPagada = true
+// Response: { data: { id } }
+```
+
+### 4.7.ter `PATCH /api/prorrogas/[id]/anular`
+
+**BRD:** RN-023, CB-018 | SPEC §2.6
+
+Anula una prórroga temporal. No se deshace.
+
+```ts
+// Sin body
+// Validaciones:
+// - id entero positivo → 400 si no (sin consultar la base)
+// - prórroga existe → 404 si no
+// - prorroga.tipo === "temporal" → 400 si no (la permanente cambió el día de pago y tiene multa)
+// - prorroga.anuladaEn === null → 409 si ya estaba anulada
+// Actualiza solo anuladaEn = ahora, con updateMany({ where: { id, anuladaEn: null } }): si llegan dos pedidos a la vez,
+// uno anula y el otro recibe 409. No borra nada.
 // Response: { data: { id } }
 ```
 
@@ -1220,13 +1241,15 @@ construirAviso(plazo): { titulo, cuerpo, url, tag }
 
 compromisosDePagoRecientes(arrendatarios, hoy, yaAvisados: { prorrogaId }[], margenDias = 2): CompromisoDePago[]
 // AL-010, RN-022. Cada elemento es UN aviso por enviar. `arrendatarios[].prorrogas` trae TODAS sus prórrogas
-// ({ id, tipo, nuevaFechaPago, createdAt }). Reglas:
+// ({ id, tipo, nuevaFechaPago, createdAt, anuladaEn }). Reglas:
 // - Solo arrendatarios `activo` y prórrogas `temporal` (el compromiso de un día); la permanente no avisa.
 // - La fecha comprometida (`nuevaFechaPago`, en hora de Chile) cayó hoy o hasta `margenDias` días atrás (RN-020).
 // - El mes de esa fecha sigue sin PagoMensual (si pagó antes, no se avisa).
 // - Una sola vez por prórroga (`yaAvisados`).
 // - Una prórroga REEMPLAZADA no avisa: la pisa otra posterior (más `createdAt`; con empate, mayor id) que sea
 //   permanente, o temporal del mismo mes de esa fecha. Es la regla de "prórroga vigente" del cron de WhatsApp.
+// - Una prórroga ANULADA (RN-023) no avisa y no reemplaza a ninguna otra. La regla de reemplazo vive en
+//   `prorrogaQueLaReemplaza` (§5.7c): la misma para el aviso y para la página de prórrogas.
 // - No mueve el rojo ni el aviso de vencimiento: es independiente de plazosVencidosRecientes.
 
 ventanaDeCompromisos(hoy, margenDias = 2): { desde: Date, hasta: Date }
@@ -1238,6 +1261,30 @@ construirAvisoCompromiso(c): { titulo, cuerpo, url, tag }
 // titulo "Compromiso de pago"; cuerpo "<nombre> · Hab. <n> (piso <p>). Se comprometió a pagar el <día> de <mes> y
 // aún no hay pago confirmado."; url "/arrendatarios/<id>"; tag "compromiso-<prorrogaId>" (distinto de "vencido-…").
 // Sin montos ni teléfono (RN-021).
+```
+
+### 5.7c `lib/negocio/estado-prorroga.ts` *(nuevo en v1.5)*
+
+**BRD:** RN-022, RN-023, CB-013, CB-016, CB-017, CB-018 · Puro, sin DB; tests en `lib/negocio/estado-prorroga.test.ts`.
+
+```ts
+estadoProrroga(p, todas, pagos, hoy, activo = true): EstadoProrroga
+// vigente | anulada { el } | reemplazada { por } | no_pago { por | null } | pagada { registradoEl } | multa_pagada | baja
+// En este orden, todo como día calendario de Chile:
+// 1. anuladaEn → anulada.
+// 2. Otra posterior NO anulada la reemplaza (prorrogaQueLaReemplaza): si p es permanente → reemplazada; si p es temporal →
+//    reemplazada cuando la otra se registró hasta el día de la fecha de p, no_pago cuando se registró después.
+// 3. Permanente sin reemplazo: vigente con la multa sin pagar; multa_pagada con la multa pagada.
+// 4. Temporal: pagada si el mes de SU FECHA tiene PagoMensual (CB-016; registradoEl = confirmadoEn de ese mes);
+//    no_pago si la fecha ya pasó; si no, vigente.
+// 5. Si quedó vigente y la persona está de baja (activo = false) → baja.
+
+prorrogaQueLaReemplaza(p, todas): T | null
+// La PRIMERA posterior (más createdAt; con empate, mayor id) no anulada que sea permanente, o temporal con fecha en el
+// mismo mes que la de p (esto último solo si p es temporal). La usa también compromisosDePagoRecientes (§5.7b).
+
+prorrogaVigente(todas, pagos, hoy): T | null
+// La vigente que marca la grilla (§3.2); con una temporal y una permanente vigentes, la temporal.
 ```
 
 ### 5.8 `lib/push/*` y `lib/auth-cron.ts` *(nuevo en v1.2)*

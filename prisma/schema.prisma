@@ -77,6 +77,8 @@ model Prorroga {
   anio               Int?
   deudaPenalizacion  Float?       @default(0)
   penalizacionPagada Boolean      @default(false)
+  /// Cuándo el administrador la anuló (RN-023). null = no anulada. Una anulada no avisa ni reemplaza a otra; queda solo en el historial.
+  anuladaEn          DateTime?
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   arrendatario       Arrendatario @relation(fields: [arrendatarioId], references: [id])

@@ -46,7 +46,8 @@ async function avisarCompromisos(hoy: Date) {
       estado: true,
       pagosMensuales: { select: { mes: true, anio: true } },
       // TODAS sus prórrogas (sin filtro): una posterior puede haber reemplazado a la que vence hoy.
-      prorrogas: { select: { id: true, tipo: true, nuevaFechaPago: true, createdAt: true } },
+      // `anuladaEn`: una anulada no avisa ni reemplaza a otra (RN-023); lo decide compromisosDePagoRecientes.
+      prorrogas: { select: { id: true, tipo: true, nuevaFechaPago: true, createdAt: true, anuladaEn: true } },
     },
   });
   const yaAvisados = await prisma.avisoCompromiso.findMany({ select: { prorrogaId: true } });

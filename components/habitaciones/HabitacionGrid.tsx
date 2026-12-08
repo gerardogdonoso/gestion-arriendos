@@ -5,6 +5,8 @@ import HabitacionCard from "./HabitacionCard";
 import { prisma } from "@/lib/db";
 import { calcularEstadoPago, calcularDiasParaProximoPago, tieneDeudaVencida, primerMesConDeuda } from "@/lib/negocio/semaforo";
 import { PISOS } from "@/lib/negocio/habitaciones";
+import { prorrogaVigente } from "@/lib/negocio/estado-prorroga";
+import { ymdEnChile } from "@/lib/negocio/semaforo";
 import type { EstadoPago } from "@/types";
 
 type HabitacionVista = {
@@ -16,7 +18,8 @@ type HabitacionVista = {
     nombre: string;
     estadoPago: EstadoPago;
     diasRestantes: number;
-    tieneProrroga: boolean;
+    /** Prórroga vigente (RN-023): día y mes de su fecha, en hora de Chile. null = ninguna. */
+    prorroga: { tipo: string; dia: number; mes: number } | null;
   };
 };
 
@@ -29,12 +32,15 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
     where: { estado: "activo" },
     include: {
       pagosMensuales: {}, // todos los meses para detectar deuda histórica
+      // TODAS sus prórrogas: hace falta ver las posteriores para saber si una quedó reemplazada.
       prorrogas: {
-        where: {
-          OR: [
-            { tipo: "permanente", penalizacionPagada: false },
-            { tipo: "temporal", mes: mesActual, anio: anioActual },
-          ],
+        select: {
+          id: true,
+          tipo: true,
+          nuevaFechaPago: true,
+          createdAt: true,
+          anuladaEn: true,
+          penalizacionPagada: true,
         },
       },
     },
@@ -83,11 +89,14 @@ async function getHabitaciones(): Promise<{ piso: number; habitaciones: Habitaci
             deudaVencida
           ),
           diasRestantes: calcularDiasParaProximoPago(fechaPagoVig, hoy, mesActualPagado, primerDeuda),
-          // Una prórroga permanente pendiente siempre cuenta; una temporal del mes
-          // actual solo si ese mes aún no está pagado (si ya pagó, es irrelevante).
-          tieneProrroga: arrendatario.prorrogas.some(
-            (p) => p.tipo === "permanente" || !mesActualPagado
-          ),
+          // RN-023: la etiqueta se ve mientras la prórroga esté vigente. Se va sola cuando se paga
+          // el mes de su fecha, cuando la fecha pasa sin pago, si se anula o si otra la reemplaza.
+          prorroga: (() => {
+            const p = prorrogaVigente(arrendatario.prorrogas, arrendatario.pagosMensuales, hoy);
+            if (!p) return null;
+            const f = ymdEnChile(p.nuevaFechaPago);
+            return { tipo: p.tipo, dia: f.dia, mes: f.mes };
+          })(),
         },
       };
     });
@@ -126,7 +135,8 @@ export default async function HabitacionGrid() {
           <span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" /> Por vencer
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-yellow-400 inline-block" /> Prórroga
+          <span className="inline-flex items-center justify-center min-w-[1.5rem] h-5 px-1 rounded-md bg-violet-600 text-white text-xs font-bold leading-none">15</span>
+          Prórroga (día que prometió pagar)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Vencido
