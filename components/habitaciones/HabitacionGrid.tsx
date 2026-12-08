@@ -126,7 +126,8 @@ export default async function HabitacionGrid() {
         </span>
       </div>
 
-      {/* Leyenda — gap-3: a 375 px de ancho las 4 entradas caben en una línea (336 de 343 px; medido el 2026-12-08) */}
+      {/* Leyenda — gap-3: a 375 px de ancho las 4 entradas caben en una línea (medido el 2026-12-08: 336 de 343 px
+          con un círculo de 20 px en «Prórroga»; el punto de 12 px que quedó ocupa 8 px menos) */}
       <div className="flex flex-wrap gap-3 text-sm text-gray-600">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-green-500 inline-block" /> Al día
@@ -139,8 +140,8 @@ export default async function HabitacionGrid() {
         </span>
         {/* Sin «Libre»: la tarjeta libre ya dice «Libre» (pedido del dueño, 2026-12-08) */}
         <span className="flex items-center gap-1.5">
-          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none">15</span>
-          Prórroga
+          {/* Sin número: cada prórroga tiene su propio día (lo muestra el círculo de la habitación) */}
+          <span className="w-3 h-3 rounded-full bg-violet-600 inline-block" /> Prórroga
         </span>
       </div>
 

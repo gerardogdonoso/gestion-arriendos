@@ -84,7 +84,7 @@ type HabitacionVista = {
 - Header: título "Gestión de Arriendos" + mes/año actual + botón "Nuevo arrendatario"
 - Grid: `grid-cols-4` en móvil, `grid-cols-5` en tablet+
 - Cada tarjeta: número habitación (grande), nombre (truncado a 12 chars), badge semáforo
-- Leyenda, en este orden: 🟢 Al día / 🟡 Por vencer / 🔴 Vencido / círculo violeta con un número = «Prórroga» (el número es el día que prometió pagar, RN-023). Sin «Libre»: la tarjeta libre ya dice «Libre». Espacio `gap-3`: a 375 px de ancho las 4 entradas caben en una línea (336 de 343 px). Pedido del dueño el 2026-12-08.
+- Leyenda, en este orden: 🟢 Al día / 🟡 Por vencer / 🔴 Vencido / 🟣 Prórroga (punto violeta de 12 px, SIN número: cada prórroga tiene su propio día, que muestra el círculo de la habitación, RN-023). Sin «Libre»: la tarjeta libre ya dice «Libre». Espacio `gap-3`: a 375 px de ancho las 4 entradas caben en una línea (336 de 343 px). Pedido del dueño el 2026-12-08.
 - Tap en habitación ocupada → navega a `/arrendatarios/[id]`
 - Tap en habitación libre → navega a `/arrendatarios/nuevo?habitacion=[n]`
 - Nav inferior: **Recaudación · Boletas · Prórrogas · Avisos · Salir** (el botón "Pagos" fue eliminado en v1.1; nav en `app/(dashboard)/page.tsx`)
@@ -338,7 +338,7 @@ type Props = {
 - Altura fija: `h-24` en móvil
 - Fondo según estado: verde/amarillo/rojo/gris (libre)
 - Muestra: número (grande, bold), nombre (truncado), badge días
-- Prórroga vigente (`arrendatario.prorroga`, RN-023): círculo violeta (`bg-violet-600 rounded-full`, texto blanco, 24×24 px; 20 px en la leyenda) arriba a la derecha con el día prometido; `title` y `aria-label` con la fecha completa. Reemplaza el punto amarillo, que se confundía con el amarillo «Por vencer» del semáforo. Medido el 2026-12-05 a 375 px de ancho: no toca el número de la habitación (7 px de separación en el peor caso, «19» con «28»); contraste 5,7:1. El dueño pidió el círculo el 2026-12-08 (antes era un cuadrado de esquinas redondeadas); medido ese día a 375 px: el «28» cabe con 4 px libres a cada lado.
+- Prórroga vigente (`arrendatario.prorroga`, RN-023): círculo violeta (`bg-violet-600 rounded-full`, texto blanco, 24×24 px) arriba a la derecha con el día prometido; `title` y `aria-label` con la fecha completa. Reemplaza el punto amarillo, que se confundía con el amarillo «Por vencer» del semáforo. Medido el 2026-12-05 a 375 px de ancho: no toca el número de la habitación (7 px de separación en el peor caso, «19» con «28»); contraste 5,7:1. El dueño pidió el círculo el 2026-12-08 (antes era un cuadrado de esquinas redondeadas); medido ese día a 375 px: el «28» cabe con 4 px libres a cada lado.
 
 ---
 

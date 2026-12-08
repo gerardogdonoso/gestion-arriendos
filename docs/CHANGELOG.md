@@ -2,9 +2,9 @@
 > **Dueño:** Gerardo · **Actualizar cuando:** cada cambio (qué, por qué, cómo se verificó).
 
 ## 2026-12-08 — Leyenda de la grilla más corta: los tres colores de pago juntos, «Prórroga» al final y sin «Libre»
-- Qué: la leyenda queda «Al día · Por vencer · Vencido · Prórroga»: «Prórroga (día que prometió pagar)» pasa a «Prórroga» y va al final, y se quita «Libre» (la tarjeta libre ya lo dice). El espacio entre entradas baja de 16 a 12 px.
-- Por qué: pedido del dueño el 2026-12-08: «puedes eliminar donde dice (día que prometió pagar) y junta los colores al día, por vencer y vencido; borra el color donde dice libre, no hace falta». «Junta» se leyó como dejarlos seguidos (antes «Prórroga» quedaba entre «Por vencer» y «Vencido»).
-- Verificado: medido a 375 px con el CSS real: con 16 px de espacio «Prórroga» caía a una segunda línea (348 de 343 px); con 12 px las 4 entradas caben en una (336 de 343 px). `npx tsc --noEmit`, `npx vitest run` y puerta de docs en la fila del TEST-LOG.
+- Qué: la leyenda queda «Al día · Por vencer · Vencido · Prórroga»: «Prórroga (día que prometió pagar)» pasa a «Prórroga» y va al final, su marca pasa a ser un punto violeta sin número (el «15» de ejemplo confundía: cada prórroga tiene su propio día, que sigue en el círculo de la habitación), y se quita «Libre» (la tarjeta libre ya lo dice). El espacio entre entradas baja de 16 a 12 px.
+- Por qué: pedido del dueño el 2026-12-08: «puedes eliminar donde dice (día que prometió pagar) y junta los colores al día, por vencer y vencido; borra el color donde dice libre, no hace falta» y «el número 15 no hace falta porque no todas las prórrogas son 15». «Junta» se leyó como dejarlos seguidos (antes «Prórroga» quedaba entre «Por vencer» y «Vencido»).
+- Verificado: medido a 375 px con el CSS real: con 16 px de espacio «Prórroga» caía a una segunda línea (348 de 343 px); con 12 px las 4 entradas caben en una (336 de 343 px, medido con el círculo de 20 px; el punto de 12 px que quedó ocupa 8 px menos). `npx tsc --noEmit`, `npx vitest run` y puerta de docs en la fila del TEST-LOG.
 
 ## 2026-12-08 — La marca de prórroga de la grilla pasa a ser un círculo (TASK-7, RN-023)
 - Qué: la marca violeta con el día prometido era un cuadrado de esquinas redondeadas; ahora es un círculo en sus tres lugares: la tarjeta de la habitación (24 px), la leyenda de la grilla (20 px) y la lista de vigentes de `/prorrogas` (28 px). Solo cambia la forma (`rounded-full` con ancho y alto fijos); no cambia ninguna regla.
